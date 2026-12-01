@@ -1,0 +1,453 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[colorlinks=true,linkcolor=blue!50!black]{hyperref}
+
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+
+% ---------- boxes ----------
+\newtcolorbox{plain}[1][]{colback=green!5,colframe=green!45!black,
+  title={In plain English},fonttitle=\bfseries\small,boxrule=0.6pt,arc=2pt,#1}
+\newtcolorbox{keybox}[1]{colback=blue!4,colframe=blue!50!black,
+  title={#1},fonttitle=\bfseries\small,boxrule=0.6pt,arc=2pt}
+\newtcolorbox{warnbox}[1]{colback=red!4,colframe=red!55!black,
+  title={#1},fonttitle=\bfseries\small,boxrule=0.6pt,arc=2pt}
+\newtcolorbox{timebox}{colback=yellow!10,colframe=yellow!50!black,
+  boxrule=0.5pt,arc=2pt,left=4pt,right=4pt,top=2pt,bottom=2pt}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{example}{Example}
+\theoremstyle{plain}
+\newtheorem{claim}{Claim}
+
+% ---------- macros ----------
+\newcommand{\ZZ}{\mathbb{Z}}
+\newcommand{\Zn}{\mathbb{Z}_n^{*}}
+\newcommand{\Vr}{\mathsf{V}}   % verifier
+\renewcommand{\Pr}{\mathsf{P}}
+\newcommand{\mmod}[1]{\ (\mathrm{mod}\ #1)}
+
+\title{\textbf{Fiat--Shamir Zero-Knowledge Proof}\\[2pt]
+\large One-Hour Lecture Notes}
+\author{Dr.\ Faisal Aslam\\ FAST NUCES, Lahore}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{keybox}{What students should be able to do after this hour}
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item Say what we want from a zero-knowledge proof (three properties).
+  \item Define prover, verifier, statement, witness, and ``zero-knowledge''.
+  \item Run the Fiat--Shamir identification protocol by hand on small numbers.
+  \item Explain \emph{why} it is complete, sound, and zero-knowledge.
+\end{enumerate}
+\end{keybox}
+
+\subsection*{Time plan (60 minutes)}
+\begin{center}
+\begin{tabular}{@{}clr@{}}
+\toprule
+Part & Topic & Minutes\\
+\midrule
+1 & The problem: proving without revealing & 8\\
+2 & What is a zero-knowledge proof? (terms and three properties) & 10\\
+3 & Maths needed: squares modulo $n$ and why square roots are hard & 8\\
+4 & The Fiat--Shamir protocol and a worked example & 14\\
+5 & Why it works: completeness, soundness, zero-knowledge & 14\\
+6 & Summary, pitfalls, exercises & 6\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{-0.5em}
+\begin{timebox}\small
+\textbf{Pre-requisites assumed:} modular arithmetic, the idea of a prime and of $n=pq$,
+and that factoring a large $n$ is believed to be hard. Nothing else.
+\end{timebox}
+
+% =====================================================================
+\section{The Problem: Proving Without Revealing \hfill\small(8 min)}
+% =====================================================================
+
+\textbf{Everyday example: logging in.} You type your password into a website. The website
+now \emph{knows} your password. If the website is hacked, or is a fake website, your
+password is stolen. Proving that you know a secret by \emph{showing} the secret is
+dangerous.
+
+\begin{keybox}{The central question}
+Can Alice convince Bob that she knows a secret, \emph{without Bob learning anything
+about the secret}, not even a single bit?
+\end{keybox}
+
+This sounds impossible. Bob finishes the interaction convinced, yet knows nothing new.
+Zero-knowledge proofs show that it is possible.
+
+\subsection{A story: the cave of Ali Baba}
+A circular cave has one entrance and a magic door deep inside, blocking the loop. The door
+opens only with a secret word. Peggy claims to know the word; Victor wants to be sure,
+but Peggy will not tell him.
+
+\begin{enumerate}[itemsep=1pt]
+  \item Peggy walks in and takes path $A$ or path $B$ (Victor cannot see which).
+  \item Victor walks to the entrance and shouts which path he wants her to come out of.
+  \item If Peggy knows the word, she can always comply (she opens the door if needed).
+\end{enumerate}
+A cheater who does not know the word has only a $1/2$ chance of being on the right side.
+After $t$ repetitions her chance of surviving is $2^{-t}$. Victor learns \emph{nothing}
+about the word. All he sees is Peggy coming out of the side he asked for.
+
+\begin{plain}
+Victor asks a question that only someone with the secret can \emph{always} answer.
+A single success could be luck; many successes cannot be.
+The Fiat--Shamir protocol is exactly this story, with mathematics in place of the cave.
+\end{plain}
+
+% =====================================================================
+\section{What Is a Zero-Knowledge Proof? \hfill\small(10 min)}
+% =====================================================================
+
+\subsection{The cast and the vocabulary}
+
+\begin{definition}[Prover and verifier]
+The \textbf{prover} $\Pr$ is the party who wants to convince the other of something.
+The \textbf{verifier} $\Vr$ is the party who checks the claim. Both may be algorithms.
+\end{definition}
+
+\begin{definition}[Statement and witness]
+The \textbf{statement} is the public claim being proved (known to both).
+A \textbf{witness} is a secret piece of information that makes the statement true
+(known only to the prover).
+\end{definition}
+
+\begin{definition}[Interactive proof / protocol, round, transcript]
+A \textbf{protocol} is a fixed sequence of messages exchanged between $\Pr$ and $\Vr$.
+One back-and-forth is a \textbf{round}. The list of all messages exchanged is the
+\textbf{transcript}.
+\end{definition}
+
+\begin{definition}[Honest and cheating parties]
+An \textbf{honest} party follows the protocol. A \textbf{cheating prover} tries to convince
+$\Vr$ of a false claim (or without knowing the witness). A \textbf{cheating verifier}
+deviates from the protocol, trying to extract the secret.
+\end{definition}
+
+\begin{example}[In our lecture]
+\emph{Statement:} ``I know a square root of $v$ modulo $n$'' (both $n$ and $v$ are public).
+\emph{Witness:} the square root $s$ itself. \emph{Prover:} Alice. \emph{Verifier:} Bob.
+\end{example}
+
+\subsection{The three properties we want}
+
+\begin{definition}[Completeness]
+If the statement is true and both parties are honest, $\Vr$ always accepts.
+\end{definition}
+\begin{plain}An honest person with the real secret is never rejected.\end{plain}
+
+\begin{definition}[Soundness]
+If the prover does not know a witness, then (no matter how she behaves) $\Vr$
+accepts only with a negligible probability.
+\end{definition}
+\begin{plain}A cheater cannot fool Bob, except with tiny luck.\end{plain}
+
+\begin{definition}[Zero-knowledge]
+The protocol is \textbf{zero-knowledge} if everything $\Vr$ sees during the interaction
+(the transcript) is something $\Vr$ \emph{could have produced alone, without the prover and
+without the witness}. Formally: there is an efficient algorithm, the \textbf{simulator},
+that outputs fake transcripts which are indistinguishable from real ones.
+\end{definition}
+\begin{plain}
+If Bob could make up an identical-looking conversation by himself, then the real
+conversation cannot have taught him anything. This is the clever idea behind the
+whole subject: \emph{knowledge = something you could not have computed yourself}.
+\end{plain}
+
+\begin{keybox}{Summary of the goal}
+\centering
+\textbf{Completeness} (honest succeeds) \;+\; \textbf{Soundness} (cheater fails)
+\;+\; \textbf{Zero-knowledge} (nothing leaks)
+\end{keybox}
+
+% =====================================================================
+\section{Mathematical Background \hfill\small(8 min)}
+% =====================================================================
+
+Let $n = pq$ where $p,q$ are two large secret primes. Write $\Zn$ for the set of numbers
+in $\{1,\dots,n-1\}$ that share no factor with $n$; these can be multiplied and
+divided (inverted) modulo $n$.
+
+\begin{definition}[Square and square root modulo $n$]
+A number $v\in\Zn$ is a \textbf{square} (quadratic residue) if there is some $s$ with
+$s^2\equiv v \mmod{n}$. Such an $s$ is a \textbf{square root} of $v$.
+\end{definition}
+
+\begin{example}
+Take $n=77=7\cdot 11$. Then $10^2=100\equiv 23 \mmod{77}$, so $23$ is a square and
+$10$ is a square root of $23$. (Others also exist: $-10\equiv 67$, and two more.)
+\end{example}
+
+\begin{keybox}{The hardness assumption we rely on}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Easy:} given $s$ and $n$, compute $v=s^2\bmod n$.
+  \item \textbf{Easy:} if you know $p$ and $q$, compute square roots of $v$.
+  \item \textbf{Believed hard:} given only $n$ and $v$ (with $n$ huge and $p,q$ unknown),
+        find a square root of $v$. This is as hard as factoring $n$.
+\end{itemize}
+\end{keybox}
+
+\begin{plain}
+Squaring is a one-way street. Everybody can square; only the person who knows the secret
+(or the factorization) can go back. This gives us a \emph{public} number $v$ and a
+\emph{private} number $s$, like a lock and its key.
+\end{plain}
+
+\textbf{Two small facts we will use.}
+\begin{enumerate}[label=(F\arabic*),itemsep=1pt]
+  \item $(ab)^2 = a^2 b^2$, so squares multiply to squares.
+  \item If $r$ is chosen uniformly from $\Zn$ and $s\in\Zn$ is fixed, then $rs$ is also
+        uniformly distributed over $\Zn$ (multiplying by an invertible number just
+        shuffles the elements). This is the ``one-time-pad'' idea of this protocol.
+\end{enumerate}
+
+% =====================================================================
+\section{The Fiat--Shamir Protocol \hfill\small(14 min)}
+% =====================================================================
+
+\subsection{Setup (done once)}
+\begin{enumerate}[itemsep=1pt]
+  \item A trusted party (or Alice herself) picks two large secret primes $p,q$ and
+        publishes $n=pq$. The primes are then thrown away.
+  \item Alice picks a secret $s\in\Zn$ (her \textbf{witness}, i.e.\ her private key).
+  \item Alice publishes $v = s^2 \bmod n$ (her \textbf{public key}).
+\end{enumerate}
+\textbf{Statement:} ``I know an $s$ with $s^2\equiv v \mmod{n}$.''
+
+\subsection{One round of the protocol}
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth,font=\small]
+  \node at (0,0) {\textbf{Prover $\Pr$ (Alice)}};
+  \node at (10,0) {\textbf{Verifier $\Vr$ (Bob)}};
+  \node[align=center,font=\footnotesize] at (0,-0.7) {knows $s$; public: $n,v$};
+  \node[align=center,font=\footnotesize] at (10,-0.7) {public: $n,v$};
+  \draw (0,-1.1) -- (0,-8.6);
+  \draw (10,-1.1) -- (10,-8.6);
+
+  \node[anchor=west,align=left] at (0.2,-1.8) {1.\ pick random $r\in\Zn$, compute $x=r^2 \bmod n$};
+  \draw[->,thick] (0,-2.7) -- (10,-2.7);
+  \node[fill=white,inner sep=2pt] at (5,-2.7) {commitment $x$};
+
+  \node[anchor=east,align=left] at (9.8,-3.5) {2.\ pick random bit $c\in\{0,1\}$};
+  \draw[<-,thick] (0,-4.4) -- (10,-4.4);
+  \node[fill=white,inner sep=2pt] at (5,-4.4) {challenge $c$};
+
+  \node[anchor=west,align=left] at (0.2,-5.2) {3.\ compute $y = r\cdot s^{c} \bmod n$};
+  \draw[->,thick] (0,-6.1) -- (10,-6.1);
+  \node[fill=white,inner sep=2pt] at (5,-6.1) {response $y$};
+
+  \node[anchor=east,align=left] at (9.8,-6.9) {4.\ accept iff $y^2\equiv x\cdot v^{c}\mmod{n}$};
+\end{tikzpicture}
+\end{center}
+
+Concretely:
+\begin{itemize}[itemsep=1pt]
+  \item If $c=0$: Alice sends $y=r$. Bob checks $y^2\equiv x$.
+  \item If $c=1$: Alice sends $y=rs$. Bob checks $y^2\equiv x\cdot v$.
+\end{itemize}
+Bob must also check $y\neq 0$ (equivalently $y \in \Zn$).
+\textbf{The whole protocol} repeats this round $t$ times with fresh $r$ and fresh $c$ each time;
+Bob accepts Alice only if \emph{all} $t$ rounds pass.
+
+\begin{plain}
+\textbf{Commit, challenge, respond.} Alice first locks in a random value ($x$). Bob then
+flips a coin. If the coin says $0$ she shows the random value (proves she really committed
+to a square root of $x$). If the coin says $1$ she shows the random value \emph{mixed with her secret}.
+She can only answer both questions if she really has $s$.
+\end{plain}
+
+\subsection{Worked example (do this on the board)}
+
+Let $p=7,\ q=11,\ n=77$. Alice's secret is $s=10$, so $v=10^2 \bmod 77 = 23$.
+Public: $(n,v)=(77,23)$.
+
+\textbf{Round 1} --- Alice picks $r=5$, so $x=25$.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & Challenge $c=0$ & Challenge $c=1$\\
+\midrule
+Alice sends & $y=r=5$ & $y=rs=50$\\
+Bob computes & $y^2=25$ & $y^2=2500 \equiv 36$\\
+Bob compares with & $x=25$ \ \checkmark & $xv=25\cdot 23=575\equiv 36$ \ \checkmark\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Round 2} --- fresh $r=3$, $x=9$; Bob asks $c=1$. Alice sends $y=3\cdot 10=30$.
+Bob: $30^2=900\equiv 53$, and $x v=9\cdot 23=207\equiv 53$. \checkmark
+
+\textbf{A cheater (Eve) who does not know $s$.} Eve can prepare for \emph{one} of the two
+challenges in advance.
+\begin{itemize}[itemsep=1pt]
+  \item \emph{Betting on $c=1$:} she picks any $y$ (say $y=4$) and sets
+        $x = y^2\cdot v^{-1}$. Since $23^{-1}\equiv 67 \mmod{77}$,
+        $x = 16\cdot 67 = 1072\equiv 71$. If Bob asks $c=1$, she sends $4$:
+        $4^2=16$ and $xv=71\cdot 23=1633\equiv 16$. She passes!
+  \item But if Bob asks $c=0$, she needs a square root of $71$ modulo $77$,
+        which she cannot find without $s$ (or the factorization of $n$). She fails.
+\end{itemize}
+Eve survives a round with probability exactly $1/2$ (she bets on Bob's coin).
+
+\begin{keybox}{Take-away}
+After $t$ rounds a cheater survives with probability $2^{-t}$. For $t=20$ this is less than one in a million;
+for $t=40$ it is about one in a trillion.
+\end{keybox}
+
+% =====================================================================
+\section{Why It Works \hfill\small(14 min)}
+% =====================================================================
+
+\subsection{Completeness (honest Alice always passes)}
+\begin{claim}
+If Alice follows the protocol, Bob accepts with probability $1$.
+\end{claim}
+\begin{proof}
+If $c=0$: $y^2=r^2=x$. If $c=1$: $y^2=(rs)^2=r^2 s^2 \equiv x\cdot v$. Both checks pass. \qedhere
+\end{proof}
+
+\subsection{Soundness (a cheater is caught)}
+
+The argument is the heart of ``proof of \emph{knowledge}''.
+
+\begin{claim}[Special soundness]
+Suppose someone can answer \emph{both} challenges for the same commitment $x$, i.e.\ they have
+$y_0$ with $y_0^2\equiv x$ and $y_1$ with $y_1^2\equiv xv$. Then they can compute a
+square root of $v$.
+\end{claim}
+\begin{proof}
+Divide: $\left(y_1 y_0^{-1}\right)^2 \equiv \dfrac{xv}{x}=v \mmod{n}$.
+So $s'=y_1y_0^{-1} \bmod n$ is a square root of $v$. \qedhere
+\end{proof}
+
+\begin{plain}
+Being able to answer \emph{both} questions is the same as possessing the secret.
+So a prover who answers every possible question must know $s$. A prover who does not know $s$
+can be ready for at most one of the two questions, so Bob catches her with probability
+$\ge 1/2$ in each round, and $1-2^{-t}$ overall.
+\end{plain}
+
+\subsection{Zero-knowledge (Bob learns nothing)}
+
+What does Bob see? One transcript $(x,c,y)$ per round. We show that Bob could have
+generated such transcripts \emph{by himself}, without Alice and without $s$.
+
+\begin{keybox}{The simulator (needs only $n$ and $v$)}
+\begin{enumerate}[itemsep=1pt,leftmargin=*]
+  \item Pick a random bit $c$ and a random $y\in\Zn$.
+  \item Set $x = y^2\cdot v^{-c} \bmod n$.
+  \item Output the transcript $(x,c,y)$.
+\end{enumerate}
+\end{keybox}
+
+\textbf{The fake transcript passes Bob's check:} $y^2 \equiv x\cdot v^{c}$ by construction.
+
+\textbf{It looks exactly like the real one.} Compare the two ways of producing $(x,c,y)$:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & Real (Alice) & Simulated (no secret)\\
+\midrule
+$c$ & uniform bit & uniform bit\\
+$y$ & $rs^{c}$, uniform in $\Zn$ by (F2) & uniform in $\Zn$ by choice\\
+$x$ & $r^2 = y^2 s^{-2c}= y^2v^{-c}$ & $y^2v^{-c}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+In both cases $c$ and $y$ are uniform and $x$ is determined from them by the same formula, so
+the two distributions are \emph{identical}.
+
+\begin{plain}
+The real conversation is just ``random-looking numbers that satisfy a checkable equation''.
+Anyone can write down such numbers without knowing $s$. Therefore a transcript carries
+no information about $s$. The randomness of $r$ perfectly hides $s$ inside $y=rs$.
+\end{plain}
+
+\begin{warnbox}{Subtlety (mention briefly, do not belabour)}
+The simulator above picks $c$ itself, which models an \emph{honest} verifier who flips a fair coin.
+A \emph{cheating} verifier might choose $c$ after seeing $x$ in some clever way. The standard fix:
+the simulator guesses $c$, runs the verifier, and \emph{rewinds} if the verifier asks for a different
+bit. Each guess succeeds with probability $1/2$, so on average two tries suffice.
+The conclusion is the same: still no leakage.
+\end{warnbox}
+
+\subsection{Pitfalls: why every detail matters}
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{Never reuse $r$.} If Alice answers both $c=0$ and $c=1$ for the same $r$,
+        Bob gets $y_0=r$ and $y_1=rs$ and computes $s=y_1y_0^{-1}$. The secret is gone.
+  \item \textbf{Alice must commit before she sees $c$.} If she could choose $x$ after the challenge,
+        she would simply cheat as Eve did above. This is exactly why the order of messages matters.
+  \item \textbf{Bob's challenge must be unpredictable.} If Alice can guess $c$ in advance, she can
+        prepare an answer without $s$.
+  \item \textbf{One round is not enough.} Soundness error is $1/2$ per round, so repeat $t$ times.
+  \item \textbf{This proves knowledge to Bob only, at that moment.} Bob cannot show the transcript
+        to Carol as a proof (he could have simulated it!). That is what ``zero-knowledge'' costs.
+\end{itemize}
+
+\begin{keybox}{Remark: the name ``Fiat--Shamir'' (optional, 1 minute)}
+Fiat and Shamir (1986) proposed this identification protocol. They also gave a trick, the
+\emph{Fiat--Shamir heuristic}, which removes Bob by letting Alice compute the challenge as a hash
+of the commitment, $c=H(x,\text{message})$. This makes the proof non-interactive and turns it into a
+digital signature. We do not cover it today, but it is the reason the name appears all over modern
+cryptography (e.g.\ in zk-SNARKs and Schnorr signatures).
+\end{keybox}
+
+% =====================================================================
+\section{Summary and Exercises \hfill\small(6 min)}
+% =====================================================================
+
+\begin{center}
+\begin{tabular}{@{}p{3.2cm}p{11cm}@{}}
+\toprule
+\textbf{Property} & \textbf{Why Fiat--Shamir satisfies it}\\
+\midrule
+Completeness & $(rs)^2=r^2s^2=xv$; honest Alice never fails.\\
+Soundness & Answering both challenges reveals $s=y_1y_0^{-1}$; a cheater survives with probability $2^{-t}$.\\
+Zero-knowledge & Transcripts $(x,c,y)$ can be simulated from $(n,v)$ alone, with identical distribution.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Exercises}
+\begin{enumerate}[itemsep=3pt]
+  \item Let $n=35$, $s=3$. Compute $v$. Run one round with $r=4$ for both $c=0$ and $c=1$,
+        and verify Bob's check.
+  \item Play Eve with $n=35$, $v=9$ (you do not know $s$). Choose $y=2$ and compute a commitment $x$
+        so that you pass if Bob asks $c=1$. Explain why, for a huge $n$, you could not also pass $c=0$.
+  \item Alice accidentally uses the same $r=4$ twice and Bob asks $c=0$ the first time and $c=1$ the
+        second time. Show how Bob recovers $s$.
+  \item How many rounds $t$ are needed so that a cheater succeeds with probability below $2^{-80}$?
+  \item (Think) Why can Bob not use the recorded transcript to prove to a third person that Alice
+        knows $s$?
+\end{enumerate}
+
+\subsection*{Answers (for the instructor)}
+\begin{enumerate}[itemsep=2pt]
+  \item $v=9$. $x=16$. $c=0$: $y=4$, $16\equiv 16$. $c=1$: $y=12$, $144\equiv 4$; $xv=144\equiv 4$.
+  \item $x=y^2v^{-1}=4\cdot 9^{-1}$; $9^{-1}\equiv 4 \mmod{35}$ (since $36\equiv 1$), so $x=16$.
+        Here $n$ is tiny, so $x=16$ happens to have an obvious square root; for a huge $n$,
+        answering $c=0$ means finding a square root of $x$ without knowing the factors of $n$, which is infeasible.
+  \item $y_0=4$, $y_1=4s$; $s=y_1y_0^{-1}$.
+  \item $t=80$.
+  \item Because Bob could have fabricated an identical transcript on his own (simulator).
+\end{enumerate}
+
+\end{document}
