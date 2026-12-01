@@ -44,39 +44,26 @@
 \begin{document}
 \maketitle
 
-\begin{keybox}{What students should be able to do after this hour}
+\begin{keybox}{What you should be able to do after this lecture}
 \begin{enumerate}[leftmargin=*,itemsep=1pt]
   \item Say what we want from a zero-knowledge proof (three properties).
   \item Define prover, verifier, statement, witness, and ``zero-knowledge''.
   \item Run the Fiat--Shamir identification protocol by hand on small numbers.
   \item Explain \emph{why} it is complete, sound, and zero-knowledge.
+  \item See how replacing Bob's challenge by a hash turns this proof into a digital signature.
 \end{enumerate}
 \end{keybox}
 
-\subsection*{Time plan (60 minutes)}
-\begin{center}
-\begin{tabular}{@{}clr@{}}
-\toprule
-Part & Topic & Minutes\\
-\midrule
-1 & The problem: proving without revealing & 8\\
-2 & What is a zero-knowledge proof? (terms and three properties) & 10\\
-3 & Maths needed: squares modulo $n$ and why square roots are hard & 8\\
-4 & The Fiat--Shamir protocol and a worked example & 14\\
-5 & Why it works: completeness, soundness, zero-knowledge & 14\\
-6 & Summary, pitfalls, exercises & 6\\
-\bottomrule
-\end{tabular}
-\end{center}
+\tableofcontents
+\bigskip
 
-\vspace{-0.5em}
 \begin{timebox}\small
 \textbf{Pre-requisites assumed:} modular arithmetic, the idea of a prime and of $n=pq$,
 and that factoring a large $n$ is believed to be hard. Nothing else.
 \end{timebox}
 
 % =====================================================================
-\section{The Problem: Proving Without Revealing \hfill\small(8 min)}
+\section{The Problem: Proving Without Revealing}
 % =====================================================================
 
 \textbf{Everyday example: logging in.} You type your password into a website. The website
@@ -113,7 +100,7 @@ The Fiat--Shamir protocol is exactly this story, with mathematics in place of th
 \end{plain}
 
 % =====================================================================
-\section{What Is a Zero-Knowledge Proof? \hfill\small(10 min)}
+\section{What Is a Zero-Knowledge Proof?}
 % =====================================================================
 
 \subsection{The cast and the vocabulary}
@@ -178,7 +165,7 @@ whole subject: \emph{knowledge = something you could not have computed yourself}
 \end{keybox}
 
 % =====================================================================
-\section{Mathematical Background \hfill\small(8 min)}
+\section{Mathematical Background}
 % =====================================================================
 
 Let $n = pq$ where $p,q$ are two large secret primes. Write $\Zn$ for the set of numbers
@@ -219,7 +206,7 @@ Squaring is a one-way street. Everybody can square; only the person who knows th
 \end{enumerate}
 
 % =====================================================================
-\section{The Fiat--Shamir Protocol \hfill\small(14 min)}
+\section{The Fiat--Shamir Protocol}
 % =====================================================================
 
 \subsection{Setup (done once)}
@@ -313,7 +300,7 @@ for $t=40$ it is about one in a trillion.
 \end{keybox}
 
 % =====================================================================
-\section{Why It Works \hfill\small(14 min)}
+\section{Why It Works}
 % =====================================================================
 
 \subsection{Completeness (honest Alice always passes)}
@@ -381,7 +368,7 @@ Anyone can write down such numbers without knowing $s$. Therefore a transcript c
 no information about $s$. The randomness of $r$ perfectly hides $s$ inside $y=rs$.
 \end{plain}
 
-\begin{warnbox}{Subtlety (mention briefly, do not belabour)}
+\begin{warnbox}{A subtlety (cheating verifiers)}
 The simulator above picks $c$ itself, which models an \emph{honest} verifier who flips a fair coin.
 A \emph{cheating} verifier might choose $c$ after seeing $x$ in some clever way. The standard fix:
 the simulator guesses $c$, runs the verifier, and \emph{rewinds} if the verifier asks for a different
@@ -402,16 +389,181 @@ The conclusion is the same: still no leakage.
         to Carol as a proof (he could have simulated it!). That is what ``zero-knowledge'' costs.
 \end{itemize}
 
-\begin{keybox}{Remark: the name ``Fiat--Shamir'' (optional, 1 minute)}
-Fiat and Shamir (1986) proposed this identification protocol. They also gave a trick, the
-\emph{Fiat--Shamir heuristic}, which removes Bob by letting Alice compute the challenge as a hash
-of the commitment, $c=H(x,\text{message})$. This makes the proof non-interactive and turns it into a
-digital signature. We do not cover it today, but it is the reason the name appears all over modern
-cryptography (e.g.\ in zk-SNARKs and Schnorr signatures).
+\begin{keybox}{Where next?}
+This protocol needs a live Bob who flips coins. In the next section we remove Bob entirely:
+a hash function will play his role, and the proof becomes a digital signature.
 \end{keybox}
 
 % =====================================================================
-\section{Summary and Exercises \hfill\small(6 min)}
+\section{From Proof to Signature: Replacing Bob by a Hash}
+% =====================================================================
+
+You have already seen digital signatures built from this idea. Here is the connection,
+step by step, using the same numbers $n=77$, $s=10$, $v=23$.
+
+\subsection{What was Bob's job, really?}
+Look back at the protocol. Bob does \emph{nothing} secret and \emph{no} computation except
+the final check. His only real contribution is the challenge $c$, and what matters about it is:
+\begin{enumerate}[label=(\roman*),itemsep=1pt]
+  \item $c$ is \textbf{unpredictable} to Alice, and
+  \item $c$ is chosen \textbf{after} Alice has committed to $x$.
+\end{enumerate}
+These two properties are exactly what stopped Eve: she had to prepare her commitment $x$
+for one challenge in advance, and Bob's coin then caught her half the time.
+
+\begin{keybox}{The key idea (Fiat and Shamir, 1986)}
+Do we need a \emph{person} to supply unpredictable, after-the-commitment challenges?
+No: a \textbf{hash function} $H$ can do it. Let Alice compute the challenge herself as
+\[
+   c \;=\; H(x,\; m),
+\]
+where $x$ is her commitment and $m$ is a message.
+\end{keybox}
+
+\begin{plain}
+A good hash function is a ``digital coin-flipper'' that nobody can steer. Alice cannot know
+$H(x,m)$ before she has fixed $x$, and she cannot pick an $x$ that produces a hash she likes
+without trying astronomically many values. So the hash is unpredictable and comes \emph{after}
+$x$: the two properties Bob's coin provided.
+\end{plain}
+
+\subsection{Same protocol, two versions}
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth,font=\footnotesize,x=1cm,y=1cm]
+  % left panel: interactive
+  \node[font=\small\bfseries] at (2.7,0.7) {Interactive proof};
+  \node at (0,0) {Alice}; \node at (5.4,0) {Bob};
+  \draw (0,-0.3) -- (0,-6.2); \draw (5.4,-0.3) -- (5.4,-6.2);
+  \draw[->,thick] (0,-1.2) -- (5.4,-1.2);
+  \node[fill=white,inner sep=1pt] at (2.7,-1.2) {$x=r^2$};
+  \draw[<-,thick] (0,-2.6) -- (5.4,-2.6);
+  \node[fill=white,inner sep=1pt,text=red!70!black] at (2.7,-2.6) {$c$ (Bob's coin)};
+  \draw[->,thick] (0,-4.0) -- (5.4,-4.0);
+  \node[fill=white,inner sep=1pt] at (2.7,-4.0) {$y=rs^{c}$};
+  \node[anchor=east] at (5.3,-5.0) {check $y^2\equiv xv^{c}$};
+
+  % right panel: signature
+  \node[font=\small\bfseries] at (10.5,0.7) {Signature (no Bob)};
+  \node at (7.8,0) {Alice (signer)}; \node at (13.2,0) {Anyone (verifier)};
+  \draw (7.8,-0.3) -- (7.8,-6.2); \draw (13.2,-0.3) -- (13.2,-6.2);
+  \node[anchor=west,align=left] at (7.95,-1.2) {$x=r^2$};
+  \node[anchor=west,align=left,text=red!70!black] at (7.95,-2.6) {$c=H(x,m)$};
+  \node[anchor=west,align=left] at (7.95,-4.0) {$y=rs^{c}$};
+  \draw[->,thick] (7.8,-5.0) -- (13.2,-5.0);
+  \node[fill=white,inner sep=1pt] at (10.5,-5.0) {$m,\ x,\ y$};
+  \node[anchor=east] at (13.1,-5.7) {recompute $c=H(x,m)$; check $y^2\equiv xv^{c}$};
+  \draw[dashed,gray] (6.6,0.9) -- (6.6,-6.4);
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\begin{tabular}{@{}p{3.6cm}p{5.6cm}p{5.6cm}@{}}
+\toprule
+ & \textbf{Interactive proof} & \textbf{Signature}\\
+\midrule
+Who provides $c$? & Bob, by a coin flip & Alice, as $H(x,m)$\\
+Messages exchanged & three (commit, challenge, respond) & one: $(m,x,y)$\\
+Who can check? & only Bob, live & anyone with $(n,v)$, any time\\
+Secret $s$ revealed? & no & no\\
+What does it prove? & Alice knows $s$ & Alice knows $s$ \textbf{and endorsed $m$}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Why put the message $m$ inside the hash?}
+Because the challenge $c$ now depends on $m$, the response $y$ is valid only for that
+particular message. Change one letter of $m$, and $H(x,m)$ gives a completely different
+challenge, so the old $y$ no longer passes. The proof of knowledge of $s$ has become
+a signature \emph{on $m$}.
+
+\subsection{Signing and verifying as algorithms}
+
+\begin{keybox}{Fiat--Shamir signature scheme ($t$ parallel rounds)}
+\textbf{Key generation:} as before: secret $s$, public key $(n,v)$ with $v=s^2 \bmod n$.\\[3pt]
+\textbf{Sign$(m)$:}
+\begin{enumerate}[itemsep=1pt,leftmargin=*]
+  \item Pick fresh random $r_1,\dots,r_t\in\Zn$ and compute $x_i=r_i^2 \bmod n$.
+  \item Compute $c_1c_2\cdots c_t = H(x_1,\dots,x_t,\,m)$ (the first $t$ bits of the hash).
+  \item Compute $y_i = r_i\cdot s^{c_i} \bmod n$.
+  \item Output the signature $\sigma=(x_1,\dots,x_t;\ y_1,\dots,y_t)$.
+\end{enumerate}
+\textbf{Verify$(m,\sigma)$:} recompute $c_1\cdots c_t=H(x_1,\dots,x_t,m)$ and accept iff
+$y_i^2\equiv x_i\,v^{c_i} \pmod n$ for every $i$.
+\end{keybox}
+
+\begin{warnbox}{Why $t$ rounds are hashed together}
+A single round has only a one-bit challenge, so a forger would pass with probability $1/2$ just by
+guessing. With $t$ rounds she must guess all $t$ bits, and the hash binds all $x_i$ and $m$ together
+at once. Typically $t\ge 80$.
+\end{warnbox}
+
+\subsection{Worked example (toy numbers)}
+Take $n=77$, $s=10$, $v=23$ and $t=3$ rounds. (For readability we pretend the hash is tiny.)
+
+\textbf{Signing a message $m$.} Alice picks $r=(5,3,8)$, so $x=(25,9,64)$.
+Suppose $H(25,9,64,m)$ starts with the bits $c=(1,0,1)$. Then
+\[
+ y_1 = 5\cdot 10 = 50,\qquad y_2 = 3,\qquad y_3 = 8\cdot 10=80\equiv 3 \pmod{77}.
+\]
+Signature: $\sigma=(25,9,64;\ 50,3,3)$.
+
+\textbf{Verifying.} Anyone recomputes $H(25,9,64,m)=101$ and checks
+\begin{center}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+Round & $c_i$ & $y_i^2 \bmod 77$ & $x_i v^{c_i} \bmod 77$\\
+\midrule
+1 & 1 & $50^2=2500\equiv 36$ & $25\cdot 23=575\equiv 36$ \ \checkmark\\
+2 & 0 & $3^2=9$ & $9$ \ \checkmark\\
+3 & 1 & $3^2=9$ & $64\cdot 23=1472\equiv 9$ \ \checkmark\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Tampering.} If someone presents the same $\sigma$ with a different message $m'$, the
+hash gives different bits, say $c'=(0,1,0)$. Round~1 now needs $y_1^2\equiv x_1$, that is $36\equiv 25$,
+which is false. The signature is rejected.
+
+\subsection{Why can Eve not forge a signature?}
+Eve wants a valid $(x_i;y_i)$ for a message $m$ without knowing $s$. In the interactive proof
+she could prepare for one challenge. Here she has no Bob to wait for, so she tries:
+\begin{enumerate}[itemsep=1pt]
+  \item Guess a challenge string $c$ and build $x_i = y_i^2 v^{-c_i}$ for random $y_i$ (the simulator trick).
+  \item Compute $H(x,m)$. It matches her guess only with probability $2^{-t}$.
+  \item Otherwise start over.
+\end{enumerate}
+On average she needs about $2^{t}$ hash evaluations. With $t=80$ this is infeasible.
+So hashing does not remove Bob's protection; it moves it into the \emph{work} a forger must do.
+
+\begin{plain}
+Interactive version: ``Eve survives only if she guesses Bob's coins.''\\
+Signature version: ``Eve survives only if she \emph{brute-forces} a hash that matches her guess.''
+Same $2^{-t}$, different reason.
+\end{plain}
+
+\subsection{What happened to zero-knowledge?}
+The simulator from Section~5 picked $c$ itself and \emph{then} built $x$. For a signature this is exactly
+forbidden: $c$ must equal $H(x,m)$, which fixes $c$ only after $x$ is known. A simulator can
+produce a valid-looking transcript only if it is allowed to \emph{control the hash} (choose its output).
+A real forger cannot do that. This is why a signature, unlike a live proof, \textbf{convinces third parties}:
+Bob (or anyone) can show $(m,\sigma)$ to Carol, and she can verify it herself.
+
+\begin{keybox}{Take-aways}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item Bob's role was only: unpredictable challenge, chosen after the commitment.
+  \item $c=H(x,m)$ gives both properties, so Bob is no longer needed.
+  \item Putting $m$ in the hash binds the proof to the message, turning identification into a \textbf{signature}.
+  \item Security rests on (1) hardness of square roots and (2) the hash behaving like a random function
+        (the ``random-oracle'' assumption).
+  \item Never reuse $r$ across two signatures: the same secret leak as before.
+  \item Signatures here are large ($t$ values $x_i$ and $y_i$). \textbf{Schnorr signatures} use the same
+        idea with a single large challenge instead of $t$ one-bit challenges, giving short signatures.
+\end{itemize}
+\end{keybox}
+
+% =====================================================================
+\section{Summary and Exercises}
 % =====================================================================
 
 \begin{center}
@@ -422,6 +574,7 @@ cryptography (e.g.\ in zk-SNARKs and Schnorr signatures).
 Completeness & $(rs)^2=r^2s^2=xv$; honest Alice never fails.\\
 Soundness & Answering both challenges reveals $s=y_1y_0^{-1}$; a cheater survives with probability $2^{-t}$.\\
 Zero-knowledge & Transcripts $(x,c,y)$ can be simulated from $(n,v)$ alone, with identical distribution.\\
+Signature version & Replace Bob's coin by $c=H(x,m)$; a forger must brute-force a hash, probability $2^{-t}$ per try.\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -437,6 +590,12 @@ Zero-knowledge & Transcripts $(x,c,y)$ can be simulated from $(n,v)$ alone, with
   \item How many rounds $t$ are needed so that a cheater succeeds with probability below $2^{-80}$?
   \item (Think) Why can Bob not use the recorded transcript to prove to a third person that Alice
         knows $s$?
+  \item With $n=77$, $v=23$: a signature on $m$ is $(25,9,64;\,50,3,3)$ and $H(25,9,64,m)$ gives bits $101$.
+        Verify it. Then verify it again assuming the hash of a different message $m'$ gives $011$.
+  \item Why must the message $m$ be included in the hash? What attack becomes possible if the challenge
+        is $H(x)$ only?
+  \item A signer uses the same $r_1$ in two different signatures and the two challenge bits for round~1
+        differ. What can an observer compute?
 \end{enumerate}
 
 \subsection*{Answers (for the instructor)}
@@ -448,6 +607,11 @@ Zero-knowledge & Transcripts $(x,c,y)$ can be simulated from $(n,v)$ alone, with
   \item $y_0=4$, $y_1=4s$; $s=y_1y_0^{-1}$.
   \item $t=80$.
   \item Because Bob could have fabricated an identical transcript on his own (simulator).
+  \item First: rounds $1,2,3$ pass (see table in Section~6). Second: $c'=(0,1,1)$ and round~1 needs
+        $y_1^2\equiv x_1$, i.e.\ $36\equiv 25$: fails.
+  \item Without $m$ the signature would be valid for \emph{every} message: Eve could reuse one valid
+        $(x,y)$ for any $m$ (the signature would not be tied to a message).
+  \item $y_1=r_1$ and $y_1'=r_1s$, so $s=y_1'\,y_1^{-1}$: the secret key.
 \end{enumerate}
 
 \end{document}
