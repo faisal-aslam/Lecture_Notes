@@ -162,9 +162,9 @@ Signature algorithms work on numbers of a fixed size, whereas messages can be me
 
 \subsection{The roles of the keys, and where trust comes from}
 
-Encryption and signatures both use a key pair, but the roles are reversed. To encrypt, anybody uses the public key and only the owner can decrypt with the secret key. To sign, only the owner uses the secret key and anybody can verify with the public key. In the case of RSA the two operations look like mirror images, which has led to the common phrase ``a signature is encryption with the private key''. The phrase is a useful memory aid but a poor description, because real signature schemes hash first, add padding, and for most other schemes (Schnorr, ECDSA, lattices) there is no encryption operation to run backwards at all.
+Encryption and signatures both use a key pair, but the roles are reversed. To encrypt, anybody uses the public key and only the owner can decrypt with the secret key. To sign, only the owner uses the secret key and anybody can verify with the public key. In the case of RSA the two operations look like mirror images, which has led to the common phrase ``a signature is encryption with the private key''. The phrase is a useful memory aid but a poor description, because real signature schemes hash first, add padding, and for most other schemes (Schnorr, lattices) there is no encryption operation to run backwards at all.
 
-One question remains: how does Bob know that a given public key really belongs to Alice? In practice a certificate authority signs the statement ``this public key belongs to Alice'', and Bob checks that signature with the authority's public key, which his software ships with. Signatures therefore also create trust chains, which Section~4 develops. They protect web connections (TLS certificates), software updates, passports, signed e-mail, and, as Section~2 shows, the ownership of every coin on the Bitcoin network.
+One question remains: how does Bob know that a given public key really belongs to Alice? In practice a certificate authority signs the statement ``this public key belongs to Alice'', and Bob checks that signature with the authority's public key, which his software ships with. Signatures therefore also create trust chains, which Section~4 develops. They protect web connections (TLS certificates), software updates, passports, signed e-mail, and the ownership of coins on the Bitcoin network.
 
 \begin{figure}[h]
 \centering
@@ -290,12 +290,12 @@ Forging an RSA signature is at least as easy as computing $e$-th roots modulo $n
 \end{remark}
 
 %=====================================================================
-\section{Bitcoin Signatures: ECDSA and Schnorr}
+\section{Schnorr Signatures}
 %=====================================================================
 
 \subsection{The family and the names}
 
-Bitcoin signs transactions with the \emph{Elliptic Curve Digital Signature Algorithm (ECDSA)}, a scheme whose security rests on the discrete logarithm problem. Since the Taproot upgrade of November 2021 Bitcoin also accepts \emph{Schnorr signatures} (specified in BIP~340), which are based on the same problem and are simpler. BIP~340 is a variant of the scheme of Section~\ref{sec:schnorr} with $32$-byte public keys. Both belong to one family. ElGamal (1985) introduced signatures based on discrete logarithms, Schnorr (1989) simplified the idea, and the US standard DSA (1991--1994) re-packaged it to avoid the Schnorr patent. ECDSA is DSA carried over from the group $\Z_p^*$ to the group of points of an elliptic curve, where the same security level needs much shorter keys. Bitcoin uses a specific curve called \texttt{secp256k1}, given by $y^2=x^3+7$ over the field $\F_p$ with $p = 2^{256}-2^{32}-977$. It has a fixed base point $G$ whose order $n \approx 2^{256}$ is prime.
+Bitcoin accepts \emph{Schnorr signatures} (specified in BIP~340) since the Taproot upgrade of November 2021. Their security rests on the discrete logarithm problem. BIP~340 is a variant of the scheme of Section~\ref{sec:schnorr} with $32$-byte public keys. The idea goes back to ElGamal (1985), who introduced signatures based on discrete logarithms, and Schnorr (1989) simplified it. Schnorr's scheme works in any group in which the discrete logarithm problem is hard. Schnorr's original formulation uses a subgroup of $\Z_p^*$, and Bitcoin uses the group of points of an elliptic curve, where the same security level needs much shorter keys. Bitcoin uses a specific curve called \texttt{secp256k1}, given by $y^2=x^3+7$ over the field $\F_p$ with $p = 2^{256}-2^{32}-977$. It has a fixed base point $G$ whose order $n \approx 2^{256}$ is prime.
 
 \subsection{The discrete logarithm problem}
 
@@ -405,21 +405,12 @@ Take $p=43$ and the curve $y^2\equiv x^3+7 \pmod{43}$. The condition $4a^3+27b^2
 
 \subsection{The number of points and cyclic subgroups}
 
-The security of an elliptic curve system depends on the size of the group, so it is important to know how many points a curve has. The following theorem gives a tight range.
-
-\begin{theorem}[Hasse]
-The number of points $\#E$ on an elliptic curve over $\F_p$ satisfies
-\[
-p+1-2\sqrt p\ \le\ \#E\ \le\ p+1+2\sqrt p .
-\]
-\end{theorem}
-
-In words, the number of points is close to $p$, so a curve over a $256$-bit prime has about $2^{256}$ points, and the group is about as large as the field.
+The security of an elliptic curve system depends on the size of the group. A curve over a $256$-bit prime has about $2^{256}$ points, so the group is about as large as the field.
 
 The \emph{order} of a point $P$ is the smallest $k>0$ with $kP=\mathcal{O}$. The order of every point divides $\#E$, so if $\#E$ is a prime then every point other than $\mathcal{O}$ has order $\#E$ and generates the whole group. Such a point is called a primitive element or generator. The curve \texttt{secp256k1} has this property: its number of points is a prime $n\approx 2^{256}$, and Bitcoin fixes one generator $G$ for everybody.
 
 \begin{example}[The toy curve and its multiples]\label{ex:curve}
-The curve $y^2\equiv x^3+7$ over $\F_{43}$ has $30$ points with coordinates, so with $\mathcal{O}$ the group has $\#E=31$ elements. This agrees with Hasse's theorem, which for $p=43$ allows $44-2\sqrt{43}\approx 30.9$ up to $44+2\sqrt{43}\approx 57.1$ points. Since $31$ is a prime, every point other than $\mathcal{O}$ generates the whole group, and we use $G=(2,12)$. From now on $n=31$. Repeated addition produces all multiples of $G$:
+The curve $y^2\equiv x^3+7$ over $\F_{43}$ has $30$ points with coordinates, so with $\mathcal{O}$ the group has $\#E=31$ elements. Since $31$ is a prime, every point other than $\mathcal{O}$ generates the whole group, and we use $G=(2,12)$. From now on $n=31$. Repeated addition produces all multiples of $G$:
 \begin{center}\small
 \begin{tabular}{rl@{\qquad}rl@{\qquad}rl}
 \toprule
@@ -473,33 +464,6 @@ Security level (bits) & Elliptic curve (bits) & RSA modulus (bits)\\
 \caption{Bit lengths that give comparable classical security. Bitcoin's curve has a $256$-bit group order and therefore provides about $128$ bits of security.}\label{tab:keysizes}
 \end{table}
 
-\subsection{Diffie--Hellman key exchange on elliptic curves}
-
-The discrete logarithm problem allows two parties to agree on a secret over an open channel. The elliptic curve version works as follows. Alice and Bob agree on a curve $E$ and a generator $G$ of order $n$. Alice picks a secret $a$ and sends $A=aG$. Bob picks a secret $b$ and sends $B=bG$. Alice computes $S=aB$ and Bob computes $S=bA$. Both obtain the same point, because $aB=a(bG)=(ab)G=b(aG)=bA$. An eavesdropper sees $A$ and $B$ and would need $a$ or $b$, which means solving the ECDLP.
-
-\begin{figure}[h]
-\centering
-\begin{tikzpicture}[x=1cm,y=1cm]
-\node[actor] (A) at (0,0) {Alice};
-\node[actor] (B) at (10,0) {Bob};
-\draw[life] (A) -- (0,-4.4); \draw[life] (B) -- (10,-4.4);
-\node[box] at (0,-1.1) {pick secret $a$;\ $A=aG$};
-\node[box] at (10,-1.1) {pick secret $b$;\ $B=bG$};
-\draw[msg] (0,-2.0) -- (10,-2.0) node[midway,above,font=\footnotesize] {$A$};
-\draw[msg] (10,-2.7) -- (0,-2.7) node[midway,above,font=\footnotesize] {$B$};
-\node[box,fill=green!10] at (0,-3.6) {$S=aB$};
-\node[box,fill=green!10] at (10,-3.6) {$S=bA$};
-\end{tikzpicture}
-\caption{Elliptic curve Diffie--Hellman. Both parties end up with the same point $S=abG$, and only $A$ and $B$ cross the open channel.}
-\end{figure}
-
-\begin{example}[Key exchange on the toy curve]\label{ex:ecdh}
-Alice picks $a=4$ and sends $A=4G=(21,18)$. Bob picks $b=9$ and sends $B=9G=(20,40)$. Alice computes $S=aB=4\cdot 9G=36G=5G=(12,12)$, using $36=31+5$. Bob computes $S=bA=9\cdot 4G=36G=(12,12)$. Both hold the shared point $(12,12)$, and a symmetric key can be derived from it, for instance by hashing its $x$-coordinate.
-\end{example}
-
-Diffie--Hellman by itself does not authenticate anybody, since it gives no way of telling whom one is talking to. Signatures solve this, and the two are combined in Section~\ref{sec:tls}.
-
-
 \subsection{Schnorr signatures}\label{sec:schnorr}
 
 Schnorr signatures are easiest to understand as the result of a short interactive protocol in which Alice proves that she knows $d$, followed by a trick that removes the interaction.
@@ -543,7 +507,7 @@ and the signature is $\big(R,s\big)=\big((42,7),\,8\big)$.
 Bob recomputes $e=13$ and checks both sides of $sG=R+eQ$. The left side is $8G=(32,40)$. For the right side he first needs $eQ=13Q=13\cdot 7G=91G=29G=(7,36)$, because $91=2\cdot 31+29$. Adding $R=(42,7)$ and $(7,36)$ uses the slope $\lambda=(36-7)/(7-42)=29/(-35)=29/8$. Since $8^{-1}=27$ modulo $43$, $\lambda=29\cdot 27=783\equiv 9$. Then $x_3=81-42-7=32$ and $y_3=9(42-32)-7=83\equiv 40$, so $R+eQ=(32,40)$. Both sides agree and Bob accepts.
 \end{example}
 
-\emph{Why $k$ must be fresh and secret.} If Eve learns $k$, then $d=(s-k)\,e^{-1}$ follows by one modular computation. In the example, $d=(8-10)\cdot 13^{-1} \bmod 31$; since $13\cdot 12=156\equiv 1$ we get $13^{-1}=12$ and $d=(-2)\cdot 12=-24\equiv 7$.
+\emph{Why $k$ must be fresh and secret.} If Eve learns $k$, then $d=(s-k)\,e^{-1}$ follows by one modular computation. In the example, $d=(8-10)\cdot 13^{-1} \bmod 31$; since $13\cdot 12=156\equiv 1$ we get $13^{-1}=12$ and $d=(-2)\cdot 12=-24\equiv 7$. The same happens if one $k$ is used for two different messages with challenges $e_1\ne e_2$: then $s_1-s_2=d\,(e_1-e_2)$ and $d=(s_1-s_2)(e_1-e_2)^{-1} \bmod n$.
 
 \subsection{Schnorr signatures in a multiplicative group}
 
@@ -625,100 +589,13 @@ Schnorr's original signature is the pair $(e,s)$ rather than $(r,s)$. Bob comput
 The nonce must again be fresh and secret. Anybody who learns $k$ computes $x=(s-k)\,e^{-1} \bmod q$; in the example $e^{-1}=5^{-1}=9 \bmod 11$ and $x=(4-7)\cdot 9=-27\equiv 6$. If the same $k$ is used for two messages with challenges $e_1\ne e_2$, then $s_1-s_2=x(e_1-e_2)$ and $x=(s_1-s_2)(e_1-e_2)^{-1} \bmod q$.
 \end{remark}
 
-\subsection{ECDSA}
-
-ECDSA is the older and more intricate sibling. It does not hash the nonce point into the challenge and it uses a modular inverse in the signing equation.
-
-\begin{definition}[ECDSA]
-\emph{Keys.} $\sk=d\in\{1,\dots,n-1\}$, $\pk=Q=dG$.
-
-\emph{Signing.} Let $z=\Hash(m)$, reduced to an integer modulo $n$. Choose a fresh random $k\in\{1,\dots,n-1\}$ and compute $R=kG=(x_R,y_R)$ and $r=x_R \bmod n$. Compute $s=k^{-1}(z+rd) \bmod n$. If $r=0$ or $s=0$ choose a new $k$. The signature is $(r,s)$.
-
-\emph{Verification.} Check that $r,s\in\{1,\dots,n-1\}$. Compute $w=s^{-1} \bmod n$, $u_1=zw \bmod n$, $u_2=rw \bmod n$ and $P=u_1G+u_2Q$. Accept iff $P\ne\mathcal{O}$ and $x_P \bmod n=r$.
-\end{definition}
-
-\begin{theorem}[Correctness]
-For an honest signature, $P=kG$.
-\end{theorem}
-\begin{proof}
-From $s=k^{-1}(z+rd)$ we get $k=s^{-1}(z+rd)=zw+rwd=u_1+u_2d \pmod n$. Hence $P=u_1G+u_2Q=(u_1+u_2d)G=kG=R$, and so $x_P \bmod n=r$.
-\end{proof}
-
-\begin{example}[ECDSA signing and verification]\label{ex:ecdsa}
-Use the same keys, $d=7$ and $Q=(25,18)$. Suppose the hash of the message reduces to $z=20$. Alice chooses $k=10$ and computes $R=10G=(42,7)$, so $r=42 \bmod 31=11$. Her signature value is
-\[
-s = 10^{-1}(z+rd) = 10^{-1}(20+11\cdot 7) = 10^{-1}\cdot 97 \bmod 31.
-\]
-Since $10\cdot 28=280\equiv 1 \pmod{31}$ we have $10^{-1}=28$, and $97\equiv 4$, so $s=4\cdot 28=112\equiv 19$. The signature is $(r,s)=(11,19)$.
-
-Bob computes $w=19^{-1}=18$ (since $19\cdot 18=342=11\cdot 31+1$), $u_1=20\cdot 18=360\equiv 19$ and $u_2=11\cdot 18=198\equiv 12$. Then
-\[
-P=19G+12Q=19G+12\cdot 7G=19G+84G=19G+22G=41G=10G=(42,7),
-\]
-using $84=2\cdot 31+22$ and $41=31+10$. Its $x$-coordinate is $42$ and $42 \bmod 31=11=r$, so Bob accepts.
-\end{example}
-
-\begin{remark}[Schnorr versus ECDSA]
-Schnorr's equation $s=k+ed$ is linear in the secret values, which makes it easy to prove secure and allows signatures and keys to be added together (see the end of this section). ECDSA's equation has $k^{-1}$ in it, which destroys linearity, and its verification needs a modular inverse and two scalar multiplications. ECDSA signatures are also malleable: if $(r,s)$ is valid then so is $(r,n-s)$. In the example, $(11,12)$ is also accepted, since $12^{-1}=13$, $u_1=12$, $u_2=19$ and $12G+19\cdot 7G=21G=(42,36)$, which has the same $x$-coordinate $42$. Bitcoin therefore requires the ``low-$s$'' form to stop third parties from changing a transaction's identifier.
-\end{remark}
-
-\subsection{Nonce reuse: why the nonce must never repeat}
-
-A signature reveals one linear equation in two unknowns, $d$ and $k$. A second signature with the same $k$ gives a second equation, and then both unknowns can be solved.
-
-\begin{example}[Recovering the secret key from a repeated nonce]\label{ex:nonce}
-Alice signs two different messages with $z_1=20$ and $z_2=9$ but, through a faulty random number generator, uses $k=10$ both times. Both signatures have the same $r=11$, which is visible to everybody. The $s$-values are $s_1=19$ (from the previous example) and $s_2=10^{-1}(9+77)=28\cdot 86 \equiv 28\cdot 24=672\equiv 21 \pmod{31}$.
-
-Eve subtracts the two equations $s_1k=z_1+rd$ and $s_2k=z_2+rd$ and gets $(s_1-s_2)k=z_1-z_2$, so
-\[
-k=\frac{z_1-z_2}{s_1-s_2}=\frac{11}{-2}\equiv 11\cdot 15=165\equiv 10 \pmod{31},
-\]
-because $(-2)^{-1}=29^{-1}=15$. With $k$ known, $d=(s_1k-z_1)\,r^{-1}=(190-20)\cdot 17=170\cdot 17\equiv 15\cdot 17=255\equiv 7 \pmod{31}$, since $11^{-1}=17$. Eve has recovered $d=7$ and can now sign anything as Alice.
-\end{example}
-
-This is not a theoretical danger. In 2010 the signing key of the Sony PlayStation 3 was recovered because Sony used a constant $k$, and in 2013 several Android Bitcoin wallets lost coins because their random number generator repeated nonces. Modern implementations derive $k$ deterministically from $(d,z)$ (RFC~6979 for ECDSA and the nonce derivation in BIP~340 for Schnorr), so that two different messages never share a nonce.
-
-\subsection{Signatures in a Bitcoin transaction}
-
-A Bitcoin coin is not a file but an unspent transaction output, which is locked with a condition. In the most common case the condition is ``whoever shows a public key whose hash equals $X$ together with a valid signature for it may spend this output.'' The value $X$ is the hash of the owner's public key, and it is what an address encodes.
-
-Alice has an output locked to her key and wants to pay Bob. She builds a new transaction that names the old output as input and lists the new outputs: an amount for Bob's address, the change returning to herself, and the fee. She hashes the transaction data $z=\Hash(\text{tx})$ and signs $z$ with her secret key $d$. The signature and the public key $Q$ are attached to the input. Every node on the network then checks three things: that $\Hash(Q)$ equals the value in the lock, that the signature is valid for $Q$ and $z$, and that the old output was not spent before.
-
-\begin{figure}[h]
-\centering
-\begin{tikzpicture}[x=1cm,y=1cm]
-\node[box,align=left,minimum width=4.6cm] (old) at (0,0) {\textbf{Earlier transaction}\\output 0: 1.00 BTC\\locked to $\Hash(Q_A)$};
-\node[box,align=left,minimum width=7cm] (new) at (8.2,0) {\textbf{New transaction}\\input: refers to output 0 above\\\quad $\sigma=\mathrm{Sign}(d_A,\ \Hash(\text{tx}))$,\ public key $Q_A$\\output 0: 0.60 BTC to Bob's address\\output 1: 0.39 BTC to Alice (change)\\fee: 0.01 BTC};
-\draw[msg] (old) -- (new) node[midway,above,font=\footnotesize] {spends};
-\node[box,fill=green!10,align=left] at (4.1,-3.1) {Every node checks: (1) $\Hash(Q_A)$ matches the lock,\\(2) $\sigma$ is valid for $Q_A$ and $\Hash(\text{tx})$,\\(3) output 0 was not already spent.};
-\draw[msg] (new.south) -- ++(0,-0.4) -| (4.1,-2.45);
-\end{tikzpicture}
-\caption{Spending a coin. With the default signature hash type the signature covers all outputs, so changing the amount or Bob's address after signing makes the signature invalid.}
-\end{figure}
-
-\begin{example}[Why Oscar cannot redirect the payment]
-Alice's transaction sends $0.60$ BTC to Bob's address. Oscar sees the transaction in the network before it is confirmed and replaces Bob's address with his own. The transaction data changes, so its hash changes from $z$ to $z'$. Alice's signature $(r,s)$ was computed for $z$. For $z'$ the verification equation yields a point $P'=u_1'G+u_2Q$ whose $x$-coordinate no longer equals $r$, except with negligible probability. The nodes reject Oscar's version, and he cannot sign $z'$ himself since he does not know $d$.
-\end{example}
-
-\subsection{Linearity of Schnorr: adding signatures}
-
-The linear equation $s=k+ed$ has a useful consequence. If Alice and Bob each hold a secret key and want a single signature for the joint key $Q=Q_A+Q_B$, each of them signs with the sum of the nonces and the sum of the signatures is again a valid signature. This is the idea behind multi-signatures such as MuSig and is one reason Bitcoin adopted Schnorr.
-
-\begin{example}[Two signers, one signature]\label{ex:musig}
-Let Alice use $d_A=7$ and Bob use $d_B=5$, so $Q_A=7G=(25,18)$ and $Q_B=5G=(12,12)$. The joint key is $Q=Q_A+Q_B=12G=(37,36)$. They choose nonces $k_A=10$ and $k_B=3$ and exchange $R_A=10G$ and $R_B=3G$, so the joint nonce point is $R=R_A+R_B=13G=(13,21)$. The challenge is $e=\Hash(R\Vert Q\Vert m)=13$ (toy value). Each partner computes a partial response,
-\[
-s_A=k_A+ed_A=10+91=101\equiv 8,\qquad s_B=k_B+ed_B=3+65=68\equiv 6 \pmod{31},
-\]
-and the sum is $s=s_A+s_B=14$. The pair $(R,s)$ is an ordinary Schnorr signature for $Q$: $sG=14G=(34,40)$ and $R+eQ=13G+13\cdot 12G=13G+156G=169G=14G$, since $169=5\cdot 31+14$. The verifier cannot tell that two people signed. (This simple key addition is vulnerable to a rogue-key attack in which one partner chooses a key depending on the other's. MuSig2 defends against it by weighting each key with a hash-derived coefficient.)
-\end{example}
-
 %=====================================================================
 \section{Lattice-Based Signatures}
 %=====================================================================
 
 \subsection{Why lattices, and the names involved}
 
-RSA, ECDSA and Schnorr all fall to Shor's algorithm on a large quantum computer, since it solves both factoring and discrete logarithms in polynomial time. Lattice problems have no known quantum speed-up of this kind. Two design ideas dominate lattice signatures, and each has its own pair of names attached.
+RSA and Schnorr both fall to Shor's algorithm on a large quantum computer, since it solves both factoring and discrete logarithms in polynomial time. Lattice problems have no known quantum speed-up of this kind. Two design ideas dominate lattice signatures, and each has its own pair of names attached.
 
 The first is \emph{hash-and-sign}. It was proposed by Goldreich, Goldwasser and Halevi (the GGH signature, 1997), followed by NTRUSign of Hoffstein, Pipher and Silverman (2003). Both were broken by Nguyen and Regev (2006), who showed that the signatures leak the secret basis (see below). Gentry, Peikert and Vaikuntanathan (2008) repaired the idea with Gaussian sampling, and Falcon (named FN-DSA in the draft NIST standard FIPS~206) is a refined version of this repair on NTRU lattices.
 
@@ -921,7 +798,6 @@ The toy scheme has the structure of ML-DSA, but the real scheme differs in scale
 Scheme & Hard problem & Design & Public key & Signature & Quantum-safe\\
 \midrule
 RSA-3072 (PSS) & factoring / RSA & hash-and-sign & 384 B & 384 B & no\\
-ECDSA, \texttt{secp256k1} & ECDLP & DSA-style & 33 B & 64 B (raw) & no\\
 Schnorr (BIP~340) & ECDLP & Fiat--Shamir & 32 B & 64 B & no\\
 ML-DSA-44 (Dilithium) & Module-LWE/SIS & Fiat--Shamir with aborts & 1312 B & 2420 B & yes\\
 Falcon-512 & NTRU-SIS & hash-and-sign (GPV) & 897 B & about 666 B & yes\\
@@ -932,7 +808,7 @@ Falcon-512 & NTRU-SIS & hash-and-sign (GPV) & 897 B & about 666 B & yes\\
 
 \subsection{Summary of the three families}
 
-RSA signatures raise a hash to the secret power $d$, and verification raises the signature to the public power $e$; the trapdoor is knowing the factorization of $n$. Bitcoin's ECDSA and Schnorr signatures commit to a random point $R=kG$, bind it to the message and the public key through a hash, and respond with a value $s$ that mixes the nonce $k$ with the secret key $d$ linearly (Schnorr) or through an inverse (ECDSA); the trapdoor is the discrete logarithm problem on the curve. Lattice signatures either use a short basis as a trapdoor for CVP (hash-and-sign, with Gaussian sampling to hide the basis) or follow the Schnorr pattern with small vectors and rejection sampling (Fiat--Shamir with aborts); their security comes from LWE and SIS. All three obey the same interface $(\Gen,\Sign,\Ver)$ from Section~0, all three hash the message before using it, and the first two are broken by a quantum computer while the third is believed to resist it.
+RSA signatures raise a hash to the secret power $d$, and verification raises the signature to the public power $e$; the trapdoor is knowing the factorization of $n$. Bitcoin's Schnorr signatures commit to a random point $R=kG$, bind it to the message and the public key through a hash, and respond with a value $s$ that mixes the nonce $k$ with the secret key $d$ linearly; the trapdoor is the discrete logarithm problem on the curve. Lattice signatures either use a short basis as a trapdoor for CVP (hash-and-sign, with Gaussian sampling to hide the basis) or follow the Schnorr pattern with small vectors and rejection sampling (Fiat--Shamir with aborts); their security comes from LWE and SIS. All three obey the same interface $(\Gen,\Sign,\Ver)$ from Section~0, all three hash the message before using it, and the first two are broken by a quantum computer while the third is believed to resist it.
 
 %=====================================================================
 \section{Certificates and the TLS Handshake}
@@ -1023,72 +899,59 @@ Trust in a chain is exactly as strong as its weakest CA. If a CA signs a certifi
 The Bitcoin network avoids the binding problem by removing identities. A public key is itself the owner, and an address is a hash of it. A transaction proves that its sender holds the secret key for a given address, and nobody needs to know the person behind it. A web server has the opposite requirement: the browser must know that it is talking to the owner of a particular \emph{name}, and a certificate is how a name is connected to a key.
 \end{remark}
 
-\subsection{The TLS 1.3 handshake}\label{sec:tls}
+\subsection{The TLS handshake, simplified}\label{sec:tls}
 
-TLS is the protocol behind every \texttt{https} connection. Its handshake combines three tools from these notes. A key exchange (Diffie--Hellman) lets the two sides agree on a secret over an open channel, signatures and certificates authenticate the server, and a MAC confirms that both sides saw the same handshake. Encryption, which was the starting point of Section~0, comes only afterwards and uses the agreed secret.
+TLS is the protocol behind every \texttt{https} connection. Here we look at one thing only: how the browser uses certificates and a signature to check that it is talking to the real server. (A real handshake also agrees on encryption keys. That part is not needed for authentication and is left out.)
 
 The handshake uses the following terms.
 
 \begin{description}[itemsep=0.4em]
-\item[TLS (Transport Layer Security).] The protocol that protects \texttt{https} connections. It is the successor of SSL. One side is the \emph{client} (the browser, here Bob) and the other the \emph{server} (here Alice).
-\item[Handshake.] The first exchange of messages of a connection, in which the two sides agree on keys and the client authenticates the server.
-\item[Key share.] The public Diffie--Hellman value that a side sends in its hello message, $A=aG$ from the client and $B=bG$ from the server.
-\item[Ephemeral.] Chosen freshly for each connection and discarded afterwards. ECDHE stands for elliptic curve Diffie--Hellman \emph{ephemeral}.
-\item[Transcript.] All handshake messages sent and received so far, in order. Hashing the transcript produces a short value that depends on every message, including both key shares.
-\item[Session keys.] The symmetric keys derived from the shared secret $S$. They encrypt and authenticate the data that is exchanged after the handshake.
+\item[TLS (Transport Layer Security).] The protocol that protects \texttt{https} connections. One side is the \emph{client} (the browser, here Bob) and the other the \emph{server} (here Alice).
+\item[Handshake.] The first exchange of messages of a connection, in which the client authenticates the server.
+\item[Nonce.] A random number chosen freshly for each connection. Because it is new every time, a signature that covers it cannot be reused in another connection.
+\item[Transcript.] The handshake messages sent and received so far. Hashing the transcript produces a short value that depends on every message, including the nonce.
 \item[\texttt{CertificateVerify}.] The server's signature over the hash of the transcript. It proves that the server holds the secret key belonging to its certificate.
-\item[\texttt{Finished}.] A MAC over the transcript, computed with a key derived from $S$. Each side sends one to confirm that it computed the same secret and saw the same messages.
-\item[Forward secrecy.] The property that recorded connections stay secret even if the server's long-term key is stolen later.
-\item[Man-in-the-middle attack.] An attack in which Oscar sits between the two parties, relays their messages and tries to alter them.
+\item[Replay attack.] An attack in which Oscar records a genuine message and sends it again later.
 \end{description}
 
-\emph{Key exchange.} In the ephemeral Diffie--Hellman variant (ECDHE) Bob, the client, picks a fresh secret $a$ and sends $A=aG$. The server Alice picks a fresh secret $b$ and sends $B=bG$. Both compute the same shared point $S=aB=bA=abG$ and derive their session keys from it. The numbers $a$ and $b$ are thrown away after the handshake. A key exchange alone does not authenticate anybody, because Oscar could run one exchange with Bob and another with Alice.
-
-\emph{Authentication.} After the key shares, the server sends its certificate chain and a message called \texttt{CertificateVerify}. It contains a signature, made with the secret key that belongs to the certified public key, over a hash of the whole handshake so far, including both key shares. Bob verifies the chain and then the signature. A valid signature shows that the party that sent $B$ holds the secret key for the certified name, and it also shows that $A$ and $B$ were not altered on the way.
-
-\emph{Confirmation.} Finally each side sends a \texttt{Finished} message, a MAC over the transcript computed with a key derived from $S$, which proves that it computed the same shared secret and saw the same handshake.
+The handshake has three steps.
+\begin{enumerate}
+\item \emph{Hello.} Bob sends a fresh nonce $N$.
+\item \emph{Proof.} Alice sends her certificate chain and a \texttt{CertificateVerify} message, which is her signature $\Sign(\sk_A,\ \Hash(\text{transcript}))$. The transcript contains $N$ and her name.
+\item \emph{Check.} Bob verifies the certificate chain, as in the previous subsection, and then verifies the signature with the key he has just validated.
+\end{enumerate}
+A valid signature shows two things. The sender holds the secret key of the certified name, and the signature was made for this connection, because it covers Bob's fresh nonce $N$.
 
 \begin{figure}[h]
 \centering
 \begin{tikzpicture}[x=1cm,y=1cm]
 \node[actor] (B) at (0,0) {Bob (browser)};
 \node[actor] (A) at (10,0) {Alice (server)};
-\draw[life] (B) -- (0,-8.2); \draw[life] (A) -- (10,-8.2);
-\node[box,align=left] at (0,-1.1) {pick secret $a$};
-\draw[msg] (0,-1.9) -- (10,-1.9) node[midway,above,font=\footnotesize] {ClientHello: key share $A=aG$};
-\node[box,align=left] at (10,-2.8) {pick secret $b$;\ $S=bA$};
-\draw[msg] (10,-3.6) -- (0,-3.6) node[midway,above,font=\footnotesize] {ServerHello: key share $B=bG$};
-\draw[msg] (10,-4.4) -- (0,-4.4) node[midway,above,font=\footnotesize] {Certificate chain (signed by the CA)};
-\draw[msg] (10,-5.2) -- (0,-5.2) node[midway,above,font=\footnotesize] {CertificateVerify: $\Sign(\sk_{A},\ \Hash(\text{transcript}))$};
-\node[box,align=left,fill=green!10] at (0,-6.2) {verify chain;\ verify CertificateVerify;\\$S=aB$};
-\draw[msg] (10,-7.1) -- (0,-7.1) node[midway,above,font=\footnotesize] {Finished (MAC under a key derived from $S$)};
-\draw[msg] (0,-7.8) -- (10,-7.8) node[midway,above,font=\footnotesize] {Finished (MAC)};
+\draw[life] (B) -- (0,-6.2); \draw[life] (A) -- (10,-6.2);
+\node[box,align=left] at (0,-1.1) {pick fresh nonce $N$};
+\draw[msg] (0,-1.9) -- (10,-1.9) node[midway,above,font=\footnotesize] {Hello: nonce $N$};
+\draw[msg] (10,-2.7) -- (0,-2.7) node[midway,above,font=\footnotesize] {Certificate chain (signed by the CA)};
+\draw[msg] (10,-3.5) -- (0,-3.5) node[midway,above,font=\footnotesize] {CertificateVerify: $\Sign(\sk_{A},\ \Hash(\text{transcript}))$};
+\node[box,align=left,fill=green!10] at (0,-4.8) {1. verify the chain\\2. verify CertificateVerify};
+\node[box,align=left,fill=green!10] at (0,-5.8) {both pass: this is Alice};
 \end{tikzpicture}
-\caption{The TLS 1.3 handshake, reduced to the messages that matter here. Key exchange gives secrecy, the certificate and the signature give authentication, and the \texttt{Finished} MACs confirm both sides agree.}
+\caption{The simplified handshake. The certificate chain ties the name to a key, and the signature over the transcript proves that the server holds the matching secret key right now.}
 \end{figure}
 
 \begin{example}[A handshake with small numbers]\label{ex:tls}
-Use the curve of Example~\ref{ex:curve} with $G=(2,12)$ and the order $31$, and let Alice's server use the RSA key $(n,e,d)=(3233,17,2753)$ from Example~\ref{ex:rsakey}, certified in Example~\ref{ex:cert}.
+Let Alice's server use the RSA key $(n,e,d)=(3233,17,2753)$ from Example~\ref{ex:rsakey}, certified in Example~\ref{ex:cert}.
 
-Bob picks $a=4$ and sends $A=4G=(21,18)$. Alice picks $b=9$ and sends $B=9G=(20,40)$. Bob computes $S=aB=4\cdot 9G=36G=5G=(12,12)$ (since $36=31+5$), and Alice computes $S=bA=9\cdot 4G=36G=(12,12)$. Both hold the same secret point.
-
-The transcript is the string $\text{``21,18|20,40''}$. With the toy hash (sum of ASCII codes modulo $3233$) it hashes to $t=614$. Alice's \texttt{CertificateVerify} is
+Bob picks the nonce $N=7391$ and sends it. The transcript is the string $\text{``7391|alice.example''}$. With the toy hash (sum of ASCII codes modulo $3233$) it hashes to $t=1640$. Alice's \texttt{CertificateVerify} is
 \[
-\sigma=614^{2753} \bmod 3233=1198.
+\sigma=1640^{2753} \bmod 3233=2701.
 \]
-Bob has already validated Alice's certificate and therefore trusts the key $(3233,17)$. He recomputes the transcript hash $614$ from the key shares he sent and received, and checks $1198^{17} \bmod 3233=614$. The values agree, so he knows that the sender of $B$ is the holder of the certified key and that the key shares are the ones in the signed transcript.
+Bob has already validated Alice's certificate and therefore trusts the key $(3233,17)$. He computes the transcript hash $1640$ from the nonce he sent and checks $2701^{17} \bmod 3233=1640$. The values agree, so he knows that the sender is the holder of the certified key and that the signature belongs to this connection.
 \end{example}
 
-\begin{example}[Why the signature stops a man-in-the-middle]\label{ex:mitm}
-Oscar sits between Bob and Alice. He lets $A=(21,18)$ reach Alice, but he replaces Alice's key share by his own $B'=6G=(29,31)$ so that he can agree on a secret with Bob. He cannot create a signature for a transcript containing $B'$, since he does not have $d=2753$. The best he can do is forward Alice's genuine certificate chain and her genuine \texttt{CertificateVerify} value $1198$.
+\begin{example}[Why the nonce stops a replay]\label{ex:replay}
+Oscar recorded an earlier connection in which Bob's nonce was $N=4120$. In that connection Alice sent the genuine certificate chain and the signature $113$ for the transcript $\text{``4120|alice.example''}$, whose hash is $1627$.
 
-Bob's transcript now reads $\text{``21,18|29,31''}$ and its hash is $t'=623$. He computes $1198^{17} \bmod 3233=614\ne 623$ and aborts the handshake. A plain Diffie--Hellman exchange with no signature would have gone through without any warning, and Oscar would have been able to read and modify the whole connection.
-\end{example}
-
-\begin{example}[Forward secrecy]\label{ex:fs-tls}
-Suppose Oscar records the whole conversation of Example~\ref{ex:tls}, including $A=(21,18)$ and $B=(20,40)$, and a year later steals Alice's long-term key $d=2753$. The secret $S=abG$ cannot be recomputed from this: the signing key was used only to authenticate, and it contains no information about $a$ or $b$. Oscar would have to solve a discrete logarithm problem, finding $a$ from $A=aG$ or $b$ from $B=bG$. On this toy curve that is a table lookup, and on \texttt{secp256k1}-sized curves it is infeasible. This property is called \emph{forward secrecy}.
-
-Older TLS 1.2 deployments could instead let Bob encrypt a random secret directly to the server's RSA key. In that mode a recorded session is decrypted as soon as the server key is stolen, which is why TLS 1.3 removed it.
+Now Bob opens a new connection with the nonce $N=7391$, and Oscar answers in place of Alice. He forwards the genuine certificate chain and replays the recorded signature $113$. He cannot make a new one, since he does not know $d=2753$. Bob's transcript hash is $1640$, but $113^{17} \bmod 3233=1627\ne 1640$, so Bob aborts the handshake. Without the nonce the transcript would be the same in every connection, and the recorded signature would be accepted.
 \end{example}
 
 \subsection{Signature sizes in certificate chains}
