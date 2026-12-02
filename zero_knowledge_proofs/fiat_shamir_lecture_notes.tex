@@ -308,6 +308,43 @@ Eve survives only with probability $1/q$ (she must guess Bob's challenge).
 In real use $q\approx 2^{256}$, so a cheater's chance of passing is about $2^{-256}$ in a \emph{single} run.
 \end{keybox}
 
+\subsection{What is Alice proving, and what is she hiding?}
+
+\textbf{What she proves.} The public key $h=g^x$ is Alice's identity, like a username.
+She proves: \emph{``I know the secret key $x$ that belongs to this $h$.''} Only the real owner can do this,
+so it works as authentication. The trivial proof would be to hand over $x$, but then Bob (or anyone
+watching) could impersonate her forever. We want the proof to leave Bob exactly as unable to impersonate her
+as before.
+
+\textbf{What she hides.} Two different secrets appear in the protocol, and they play different roles:
+\begin{center}
+\begin{tabular}{@{}lp{4.3cm}p{6.3cm}@{}}
+\toprule
+ & \textbf{Lifetime} & \textbf{Role}\\
+\midrule
+$x$ & long-term, same in every run & the real secret Alice is proving she knows\\
+$k$ & one run only, fresh each time, then discarded & a random \emph{mask}; not the secret, but it protects $x$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Bob sees $R=g^k$, $c$ and $s=k+cx$, but never $x$ or $k$.
+
+\textbf{Why Bob cannot recover $x$.}
+\begin{itemize}[itemsep=1pt]
+  \item From $s=k+cx$ he has one equation with \emph{two} unknowns, $k$ and $x$.
+  \item The only link to $k$ is $R=g^k$, and extracting $k$ from $R$ is the discrete logarithm problem.
+  \item Guessing $x$ and testing it against $h$ is something he could do without Alice anyway.
+\end{itemize}
+In the language of the proof: $x$ is hidden \emph{computationally} (by the DLP), not by missing information.
+Together, $R$ and $s$ do pin down $x$ mathematically; finding it costs a discrete logarithm. The simulator
+argument below makes this precise: Bob can produce transcripts that look identical without $x$, so seeing a real one cannot help him.
+
+\textbf{Why a replay fails.} If Bob records $(R,c,s)$ and later tries to pass as Alice, the new verifier will send a
+\emph{different} challenge $c'$, and Bob would need a matching $s'=k+c'x$, which he cannot compute.
+
+\textbf{Why $k$ must be new every time.} $k$ is the mask. Using it twice gives Bob two equations $s=k+cx$ and $s'=k+c'x$
+with only two unknowns, and he solves for $x$ (see the pitfalls and the soundness proof).
+
 % =====================================================================
 \section{Why It Works}
 % =====================================================================
@@ -379,8 +416,9 @@ the two distributions are \emph{identical}.
 
 \begin{plain}
 The real conversation is just ``random-looking numbers that satisfy a checkable equation''.
-Anyone can write down such numbers without knowing $x$. Therefore a transcript carries
-no information about $x$. The random $k$ perfectly hides $x$ inside $s=k+cx$.
+Anyone can write down such numbers without knowing $x$. Therefore watching a transcript cannot
+help Bob find $x$: whatever he could do with it, he could do with a transcript he made up himself.
+The random $k$ masks $x$ inside $s=k+cx$, so $s$ alone is just a uniformly random number.
 \end{plain}
 
 \begin{warnbox}{A subtlety (cheating verifiers)}
@@ -556,6 +594,98 @@ anyone can show $(m,\sigma)$ to Carol, and she can verify it herself.
 \end{keybox}
 
 % =====================================================================
+\section{Why Not Just Use RSA? Hiding a Key Is Not Enough}
+% =====================================================================
+
+An obvious question: in RSA, Alice also keeps a private key $d$ secret and publishes only $(n,e)$.
+Why is her private key not already ``zero-knowledge''? The answer is that \textbf{zero-knowledge is a property of a
+protocol, not of a key pair}. Hiding the key is necessary but it is not enough: what matters is what Alice
+\emph{reveals each time she uses it}.
+
+\subsection{A natural RSA proof of knowledge}
+Alice proves she knows $d$ by decrypting something:
+\begin{enumerate}[itemsep=1pt]
+  \item Bob picks a random $M$ and sends the ciphertext $C=M^{e} \bmod n$.
+  \item Alice returns $M = C^{d} \bmod n$.
+  \item Bob checks that the returned value equals his $M$.
+\end{enumerate}
+This is complete, and sound (nobody without $d$ can decrypt). Bob never sees $d$, just as he never sees $x$ in Schnorr.
+Yet something is wrong.
+
+\subsection{What goes wrong}
+Alice's answer is the raw private-key operation applied to \textbf{whatever Bob sends}. There is no commitment and no
+one-time mask. So a cheating Bob need not send a random ciphertext.
+
+\begin{example}[Bob abuses Alice as a decryption oracle]
+Let $n=77$, $e=7$, $d=43$ (since $7\cdot 43=301\equiv 1 \bmod 60$). Alice's public key is $(77,7)$.
+Suppose Mallory has intercepted a ciphertext $C=31$ that someone sent to Alice. Mallory runs the ``proof'' and sends
+$C=31$ as his ``challenge''. Alice dutifully returns $31^{43}\bmod 77 = 3$. Mallory has just learned that the
+secret message was $3$, and Alice thought she was only proving her identity.
+\end{example}
+
+The same happens with signing: if Alice's response is a signature on Bob's input, Bob gets
+her signature on a value of his choice (and, by a blinding trick, even on a message she would refuse to sign).
+
+\begin{keybox}{The real difference}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{RSA response:} $C^{d}$, a direct output of the private key on \emph{Bob's} input. It is valuable
+        outside the protocol (a decryption, a signature). Bob controls the input.
+  \item \textbf{Schnorr response:} $s=k+cx$, where $k$ is fresh and secret. On its own $s$ is a uniformly random
+        number, useful for nothing except the single check $g^s=Rh^c$. Alice controls the randomness.
+\end{itemize}
+\end{keybox}
+
+\begin{plain}
+In RSA, every run hands Bob a fresh piece of Alice's private-key power. In Schnorr, every run hands Bob something
+he could have made himself. The commit--challenge--respond structure with a fresh random mask is what makes the difference.
+\end{plain}
+
+\begin{warnbox}{Careful: honest and malicious verifiers}
+If Bob sends a truly random $C=M^{e}$, the RSA transcript \emph{can} be simulated (pick $M$ first, then set $C=M^e$).
+So the problem is not an honest Bob; it is a cheating Bob who chooses $C$ on purpose.
+Zero-knowledge is meant to protect Alice even then, and the plain RSA proof does not.
+\end{warnbox}
+
+\begin{center}
+\begin{tabular}{@{}p{3.6cm}p{5.6cm}p{5.6cm}@{}}
+\toprule
+ & \textbf{Plain RSA ``decrypt my challenge''} & \textbf{Schnorr}\\
+\midrule
+Secret hidden from Bob? & yes ($d$) & yes ($x$)\\
+Alice's random mask? & none & fresh $k$ each run\\
+Who controls what Alice computes on? & Bob (his $C$) & Alice ($R=g^k$)\\
+Response useful elsewhere? & yes (decryption or signature) & no (looks random)\\
+Safe against a cheating Bob? & no & yes for the honest-verifier case; fixed by the hash in the signature form\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{It is not RSA versus discrete log}
+RSA-based zero-knowledge proofs exist, and they have exactly the same shape as Schnorr. In the
+\textbf{Guillou--Quisquater} protocol, Alice's public key is $(n,e,h)$ and her secret is an $e$-th root $s$ of $h$
+(she can compute it because she knows $d$: $s=h^{d}$).
+\begin{enumerate}[itemsep=1pt]
+  \item Alice picks random $r$ and sends $R=r^{e} \bmod n$.
+  \item Bob sends a challenge $c\in\{0,\dots,e-1\}$ (with $e$ prime).
+  \item Alice sends $y=r\cdot s^{c} \bmod n$.
+  \item Bob accepts iff $y^{e}\equiv R\cdot h^{c} \pmod n$.
+\end{enumerate}
+Compare it with Schnorr: a fresh random $r$ plays the role of $k$, and the response is the secret ``mixed'' with a
+random mask. For $e=2$ and a one-bit challenge it becomes the Fiat--Shamir square-root protocol. So the lesson is
+about \emph{how the proof is organised}, not about the underlying hard problem.
+
+\begin{keybox}{Take-aways}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item Hiding a secret key is not the same as being zero-knowledge.
+  \item The question is what every message reveals, even to a verifier who cheats.
+  \item A fresh random mask (here $k$) that Alice controls, committed before the challenge, is what turns
+        ``use the key on Bob's input'' into ``reveal nothing new''.
+  \item Real RSA signatures stay safe by a different route: the message is hashed and padded before the private
+        key touches it (RSA-FDH, RSA-PSS), so Bob cannot feed Alice an arbitrary value.
+\end{itemize}
+\end{keybox}
+
+% =====================================================================
 \section{Summary and Exercises}
 % =====================================================================
 
@@ -588,6 +718,11 @@ Signature version & Replace Bob's challenge by $c=H(R,m)$; a forger must brute-f
   \item Why must the message $m$ be included in the hash? What attack becomes possible if the challenge is $H(R)$ only?
   \item A signer uses the same $k$ in two signatures $(R,s)$ and $(R,s')$ with challenges $c\neq c'$.
         What can an observer compute?
+  \item In the Schnorr protocol, which value is Alice's long-term secret and which is a one-time mask?
+        Why is $k$ not the secret Alice is proving she knows?
+  \item Alice's RSA key is $(n,e)=(77,7)$, $d=43$. Mallory intercepted the ciphertext $C=31$ addressed to Alice.
+        Show how he can use the ``decrypt my challenge'' proof to read it.
+  \item Explain in two sentences why the Schnorr response $s=k+cx$ cannot be abused in the same way.
 \end{enumerate}
 
 \clearpage
@@ -602,6 +737,12 @@ Signature version & Replace Bob's challenge by $c=H(R,m)$; a forger must brute-f
   \item $c=4$: $g^6=18$ and $Rh^4=18$ (from Exercise~1). \checkmark\; With $c'=7$: $8^7=8^4\cdot 8^3\equiv 2\cdot 6=12$, so $Rh^7=9\cdot 12=108\equiv 16\neq 18$. Rejected.
   \item Without $m$ the signature would be valid for \emph{every} message: Eve could reuse one valid $(R,s)$ for any $m$ (the signature would not be tied to a message).
   \item $x=(s-s')/(c-c') \bmod q$: the secret key.
+  \item $x$ is the long-term secret; $k$ is a fresh one-time mask used in one run. Alice proves she knows $x$
+        (the private key matching $h$); $k$ is just random and different each time, so knowing it would prove nothing about her identity.
+  \item Mallory sends $C=31$ as his ``challenge''. Alice returns $31^{43}\bmod 77=3$, which is the hidden message
+        (check: $3^7=2187\equiv 31 \pmod{77}$).
+  \item $s$ is masked by a fresh $k$ chosen by Alice, so it is a uniformly random number that Alice, not Bob, controls;
+        Bob has no way to make Alice apply $x$ to a value of his choosing.
 \end{enumerate}
 
 \end{document}
