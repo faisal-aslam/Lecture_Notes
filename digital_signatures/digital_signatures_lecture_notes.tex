@@ -39,7 +39,7 @@
   life/.style={dashed,gray}
 }
 
-\title{Digital Signatures\\[0.3em]\large From RSA to Bitcoin to Lattices}
+\title{Digital Signatures\\[0.3em]\large From RSA to Schnorr and Certificates}
 \author{Lecture Notes}
 \date{}
 
@@ -162,9 +162,9 @@ Signature algorithms work on numbers of a fixed size, whereas messages can be me
 
 \subsection{The roles of the keys, and where trust comes from}
 
-Encryption and signatures both use a key pair, but the roles are reversed. To encrypt, anybody uses the public key and only the owner can decrypt with the secret key. To sign, only the owner uses the secret key and anybody can verify with the public key. In the case of RSA the two operations look like mirror images, which has led to the common phrase ``a signature is encryption with the private key''. The phrase is a useful memory aid but a poor description, because real signature schemes hash first, add padding, and for most other schemes (Schnorr, lattices) there is no encryption operation to run backwards at all.
+Encryption and signatures both use a key pair, but the roles are reversed. To encrypt, anybody uses the public key and only the owner can decrypt with the secret key. To sign, only the owner uses the secret key and anybody can verify with the public key. In the case of RSA the two operations look like mirror images, which has led to the common phrase ``a signature is encryption with the private key''. The phrase is a useful memory aid but a poor description, because real signature schemes hash first, add padding, and for most other schemes (such as Schnorr) there is no encryption operation to run backwards at all.
 
-One question remains: how does Bob know that a given public key really belongs to Alice? In practice a certificate authority signs the statement ``this public key belongs to Alice'', and Bob checks that signature with the authority's public key, which his software ships with. Signatures therefore also create trust chains, which Section~4 develops. They protect web connections (TLS certificates), software updates, passports, signed e-mail, and the ownership of coins on the Bitcoin network.
+One question remains: how does Bob know that a given public key really belongs to Alice? In practice a certificate authority signs the statement ``this public key belongs to Alice'', and Bob checks that signature with the authority's public key, which his software ships with. Signatures therefore also create trust chains, which Section~3 develops. They protect web connections (TLS certificates), software updates, passports, signed e-mail, and the ownership of coins on the Bitcoin network.
 
 \begin{figure}[h]
 \centering
@@ -286,7 +286,7 @@ and $789$ is a valid signature on $m_1m_2=77$. Indeed $77^{2753} \bmod 3233 = 78
 Hashing breaks both attacks. In Example~\ref{ex:rsaforge}, Oscar would need a message whose hash equals $2183$, which means inverting the hash function. In Example~\ref{ex:rsamult}, there is no relation between $\Hash(m_1)\Hash(m_2)$ and $\Hash(m_1m_2)$. In practice the hash is not simply reduced modulo $n$ but is expanded and padded to the full size of $n$. The two standard encodings are PKCS\#1 v1.5 and RSA-PSS, and PSS adds a random salt and comes with a security proof in the random oracle model. Real deployments use $|n|\ge 2048$ bits, and the same RSA key pair should never be used for both signing and decryption.
 
 \begin{remark}[Security]
-Forging an RSA signature is at least as easy as computing $e$-th roots modulo $n$ (the RSA problem), and recovering $d$ from $(n,e)$ is as hard as factoring $n$. For properly encoded signatures, forgery is believed to be as hard as the RSA problem. Shor's quantum algorithm factors $n$ in polynomial time, so a large quantum computer would break RSA signatures completely, which is one motivation for Section~3.
+Forging an RSA signature is at least as easy as computing $e$-th roots modulo $n$ (the RSA problem), and recovering $d$ from $(n,e)$ is as hard as factoring $n$. For properly encoded signatures, forgery is believed to be as hard as the RSA problem. Shor's quantum algorithm factors $n$ in polynomial time, so a large quantum computer would break RSA signatures completely.
 \end{remark}
 
 %=====================================================================
@@ -487,7 +487,7 @@ Schnorr signatures are easiest to understand as the result of a short interactiv
 \caption{The Schnorr identification protocol. Making Bob's challenge $e$ the output of a hash function, $e=\Hash(R\Vert Q\Vert m)$, turns this protocol into a signature on $m$.}
 \end{figure}
 
-\emph{From proof to signature.} Alice would like to prove her knowledge of $d$ without Bob being online. She replaces Bob's random challenge by a hash that she cannot control: $e=\Hash(R\Vert Q\Vert m)$. The message $m$ is included in the hash, so the proof is tied to $m$. Anybody can recompute $e$, so anybody can verify. This transformation is called the Fiat--Shamir transform, and Section~3 uses it again for lattices.
+\emph{From proof to signature.} Alice would like to prove her knowledge of $d$ without Bob being online. She replaces Bob's random challenge by a hash that she cannot control: $e=\Hash(R\Vert Q\Vert m)$. The message $m$ is included in the hash, so the proof is tied to $m$. Anybody can recompute $e$, so anybody can verify. This transformation is called the Fiat--Shamir transform.
 
 \begin{definition}[Schnorr signature]
 \emph{Keys.} $\sk=d\in\{1,\dots,n-1\}$, $\pk=Q=dG$.
@@ -589,226 +589,9 @@ Schnorr's original signature is the pair $(e,s)$ rather than $(r,s)$. Bob comput
 The nonce must again be fresh and secret. Anybody who learns $k$ computes $x=(s-k)\,e^{-1} \bmod q$; in the example $e^{-1}=5^{-1}=9 \bmod 11$ and $x=(4-7)\cdot 9=-27\equiv 6$. If the same $k$ is used for two messages with challenges $e_1\ne e_2$, then $s_1-s_2=x(e_1-e_2)$ and $x=(s_1-s_2)(e_1-e_2)^{-1} \bmod q$.
 \end{remark}
 
-%=====================================================================
-\section{Lattice-Based Signatures}
-%=====================================================================
+\subsection{Summary of the two families}
 
-\subsection{Why lattices, and the names involved}
-
-RSA and Schnorr both fall to Shor's algorithm on a large quantum computer, since it solves both factoring and discrete logarithms in polynomial time. Lattice problems have no known quantum speed-up of this kind. Two design ideas dominate lattice signatures, and each has its own pair of names attached.
-
-The first is \emph{hash-and-sign}. It was proposed by Goldreich, Goldwasser and Halevi (the GGH signature, 1997), followed by NTRUSign of Hoffstein, Pipher and Silverman (2003). Both were broken by Nguyen and Regev (2006), who showed that the signatures leak the secret basis (see below). Gentry, Peikert and Vaikuntanathan (2008) repaired the idea with Gaussian sampling, and Falcon (named FN-DSA in the draft NIST standard FIPS~206) is a refined version of this repair on NTRU lattices.
-
-The second is the \emph{Fiat--Shamir} approach. Fiat and Shamir (1986) showed how to turn an interactive identification protocol into a signature, which Section~2 used for Schnorr. Lyubashevsky (2009) made this work for lattices with a technique called \emph{rejection sampling} (``Fiat--Shamir with aborts''). CRYSTALS-Dilithium is built on it and has been standardized by NIST as ML-DSA (FIPS~204). Because the transform is due to Fiat and Shamir, this family is called Fiat--Shamir lattice signatures.
-
-Section~3.3 explains hash-and-sign through a picture in two dimensions. Section~3.4 explains Fiat--Shamir with aborts through a full numerical example.
-
-\subsection{Lattice background}
-
-A lattice is the set of all integer combinations of linearly independent basis vectors. With the basis vectors as the rows of a matrix $B$,
-\[
-\mathcal{L}(B)=\{\,xB : x\in\Z^n\,\}.
-\]
-The same lattice has many bases: if $U$ is an integer matrix with determinant $\pm 1$, then $UB$ generates the same lattice. A basis with short, nearly orthogonal vectors is \emph{good}, and one with long, skewed vectors is \emph{bad}. Given a target point $h$ that is not on the lattice, the \emph{closest vector problem (CVP)} asks for the lattice point nearest to $h$. A good basis makes CVP easy through Babai's rounding: write $h=cB$ with real coordinates $c$, round $c$ to the nearest integers and output $\lfloor c\rceil B$. A bad basis makes the same rounding land far from $h$.
-
-The second family of hard problems is of a different flavour. Fix a modulus $q$ and a random matrix $A\in\Z_q^{n\times m}$. The \emph{short integer solution problem (SIS)} asks for a nonzero short $z\in\Z^m$ with $Az\equiv 0 \pmod q$. The \emph{learning with errors problem (LWE)} asks to recover a short $s_1$ from $(A,\,t=As_1+s_2 \bmod q)$ where $s_2$ is a short error vector, and it is believed that $t$ is indistinguishable from random. Both have security reductions from worst-case lattice problems. Fiat--Shamir lattice signatures use LWE for the key and SIS for unforgeability.
-
-\subsection{Hash-and-sign: GGH in two dimensions}
-
-The idea is a trapdoor built from the difference between good and bad bases. Alice generates a lattice together with a good basis $G$ and publishes a bad basis $B$ of the same lattice. Signing a message means finding a lattice point close to the hash of the message, which is a CVP instance that only the owner of the good basis can solve. Verifying means checking that the point is on the lattice and close, which anybody can do with any basis.
-
-\begin{definition}[GGH-style signature]
-\emph{Keys.} $\sk=G$ (good basis), $\pk=B=UG$ with $U$ a unimodular matrix that makes $B$ bad.
-
-\emph{Signing.} Map $m$ to a target point $h=\Hash(m)\in\Z^n$. Compute $v=\lfloor hG^{-1}\rceil\,G$ with Babai rounding and output $\sigma=v$.
-
-\emph{Verification.} Accept iff $vB^{-1}$ has integer entries (so $v\in\mathcal{L}(B)$) and $\norm{v-h}\le\rho$, where the bound $\rho$ is chosen so that honest signatures always pass.
-\end{definition}
-
-\begin{example}[Key generation in dimension two]\label{ex:ggh-key}
-Let the good basis be $b_1=(6,1)$ and $b_2=(-1,6)$. These two vectors have length $\sqrt{37}\approx 6.08$ and are orthogonal, and they span a lattice of determinant $37$. Choose the unimodular matrix $U=\begin{pmatrix}2&5\\5&13\end{pmatrix}$, which has determinant $26-25=1$. The public basis is
-\[
-b_1'=2b_1+5b_2=(7,32),\qquad b_2'=5b_1+13b_2=(17,83).
-\]
-Both vectors generate the same lattice as $b_1,b_2$ but are much longer and nearly parallel. For Babai rounding in two dimensions the error is at most $\tfrac12(\norm{b_1}+\norm{b_2})=\sqrt{37}\approx 6.08$, so we set $\rho=6.1$.
-\end{example}
-
-\begin{example}[Signing and verifying]\label{ex:ggh-sign}
-Suppose the message hashes to the point $h=(20,25)$.
-
-\emph{Alice signs with the good basis.} Writing $h=cG$ gives $c=hG^{-1}=\tfrac1{37}(145,\,130)\approx(3.92,\,3.51)$. Rounding gives $(4,4)$, so
-\[
-v=4b_1+4b_2=(24-4,\ 4+24)=(20,28),\qquad \norm{v-h}=\norm{(0,3)}=3\le 6.1.
-\]
-The signature is $v=(20,28)$.
-
-\emph{Bob verifies with the public basis.} He computes $vB^{-1}=\tfrac1{37}(20\cdot 83-28\cdot 17,\ -20\cdot 32+28\cdot 7)=\tfrac1{37}(1184,\,-444)=(32,\,-12)$. These are integers, so $v=32b_1'-12b_2'$ is on the lattice, and $\norm{v-h}=3\le\rho$, so he accepts.
-
-\emph{Eve tries with the bad basis.} Eve knows only $b_1',b_2'$. Babai rounding with these gives the coordinates $hB^{-1}=\tfrac1{37}(1235,\,-465)\approx(33.4,\,-12.6)$, which round to $(33,-13)$ and the lattice point $33b_1'-13b_2'=(10,-23)$. This point is on the lattice but at distance $\norm{(10,-23)-(20,25)}\approx 49$ from $h$, far above the bound $\rho=6.1$, so it is rejected.
-\end{example}
-
-\begin{figure}[h]
-\centering
-\begin{tikzpicture}[x=0.28cm,y=0.28cm]
-\begin{scope}
-\clip (8,14) rectangle (33,40);
-\foreach \i in {0,...,9}{\foreach \j in {0,...,9}{
-  \pgfmathsetmacro\px{6*\i-\j}\pgfmathsetmacro\py{\i+6*\j}
-  \fill[gray] (\px,\py) circle (0.35);}}
-\end{scope}
-\draw[gray] (8,14) rectangle (33,40);
-\draw[-{Stealth},thick,blue] (15,21) -- (21,22) node[below right,font=\footnotesize] {$b_1$};
-\draw[-{Stealth},thick,blue] (15,21) -- (14,27) node[above left,font=\footnotesize] {$b_2$};
-\draw[dashed,red] (20,25) -- (20,28);
-\node[red,font=\footnotesize] at (20,25) {$\times$};
-\node[red,font=\footnotesize,left] at (19.4,24.6) {$h$};
-\fill[red] (20,28) circle (0.55);
-\node[red,font=\footnotesize,above right] at (20,28) {$v$};
-\end{tikzpicture}
-\caption{A window of the lattice generated by $b_1=(6,1)$ and $b_2=(-1,6)$ (grey points). The target $h=(20,25)$ is marked $\times$ and the lattice point $v=4b_1+4b_2=(20,28)$ is the signature. The public bad basis $(7,32),(17,83)$ describes the same grey points but its vectors are far too long to appear in this window.}
-\end{figure}
-
-\emph{Why the plain version is broken.} Every signature gives the signer's error vector $v-h$, and by construction this vector lies in the parallelepiped $\{a b_1+b\,b_2:\ |a|,|b|\le\tfrac12\}$ spanned by the secret basis. In the example the two errors observed so far are $(0,3)$ for $h=(20,25)$ and $(2,-2)$ for a second target $h_2=(-13,31)$ (whose Babai point is $(-11,29)$). Both have coordinates in $[-\tfrac12,\tfrac12]$ with respect to $G$: $(0,3)G^{-1}=\tfrac1{37}(3,18)$ and $(2,-2)G^{-1}=\tfrac1{37}(10,-14)$. With enough signatures the errors fill the whole parallelepiped, and its edges are the secret basis vectors. Nguyen and Regev (2006) turned this observation into an efficient attack, called learning a parallelepiped, and it broke GGH and NTRUSign.
-
-\emph{The repair.} Gentry, Peikert and Vaikuntanathan make the signature leak nothing by choosing $v$ at random from a discrete Gaussian distribution on the lattice centred at $h$, using the good basis only as a sampling tool. The error $v-h$ then follows the same Gaussian distribution whatever the secret basis is, so signatures carry no information about it. Falcon implements this idea efficiently on NTRU lattices.
-
-\subsection{Fiat--Shamir with aborts}
-
-The second family avoids good and bad bases altogether and follows the Schnorr design of Section~\ref{sec:schnorr}: commit, challenge, respond. The lattice version is built from the following public-key structure.
-
-\emph{Keys.} Let $A$ be a public random matrix modulo $q$. The secret key is a pair of short vectors $(s_1,s_2)$ and the public key is $t=As_1+s_2 \bmod q$. Recovering $(s_1,s_2)$ from $(A,t)$ is an LWE problem.
-
-\emph{Commit, challenge, respond.} To sign $m$, Alice picks a random masking vector $y$, computes the commitment $w=Ay$, derives a short challenge $c=\Hash(w,m)$ and responds with $z=y+cs_1$. Bob checks that $Az-ct$ reproduces the commitment. The algebra is
-\[
-Az-ct=A y+cAs_1-c(As_1+s_2)=Ay-cs_2=w-cs_2 .
-\]
-Two difficulties arise. The first is that Bob obtains $w-cs_2$, not $w$. The difference $cs_2$ is small, so the fix is to hash only the \emph{high-order bits} of $w$. Bob's slightly wrong value then has the same high bits as $w$, except in unlucky cases, and in those cases Alice detects the problem herself and restarts. The second is that $z=y+cs_1$ would leak $s_1$ if $y$ were not hidden well, which the aborts handle.
-
-\begin{definition}[Toy Fiat--Shamir lattice signature]\label{def:toyfs}
-Parameters: modulus $q=97$, bound $\gamma=20$ for the masking vector, $\beta=1$ for the size of $cs_1$, and $\HB(x)=\lfloor x/8\rfloor$ for $x\in\{0,\dots,96\}$ applied to each coordinate. Challenges are $c\in\{-1,+1\}$ and the toy hash is $c=+1$ if the sum of the entries of $\HB(w)$ plus the sum of the ASCII codes of $m$ is even, and $c=-1$ otherwise.
-
-\emph{Keys.} $\sk=(s_1,s_2)$ with small entries and $\pk=(A,t)$ with $t=As_1+s_2 \bmod q$.
-
-\emph{Signing.}
-\begin{enumerate}[nosep]
-\item Choose $y$ with every entry uniform in $\{-\gamma,\dots,\gamma\}$. Compute $w=Ay \bmod q$.
-\item Compute $c=\Hash(\HB(w),m)$ and $z=y+cs_1$.
-\item If some entry of $z$ has absolute value $>\gamma-\beta$, or if $\HB(w-cs_2)\ne\HB(w)$, abort and start again at step 1.
-\item Output $\sigma=(z,c)$.
-\end{enumerate}
-
-\emph{Verification.} Compute $w'=Az-ct \bmod q$. Accept iff every entry of $z$ has absolute value $\le\gamma-\beta$ and $c=\Hash(\HB(w'),m)$.
-\end{definition}
-
-\begin{example}[Key generation]\label{ex:fs-key}
-Let
-\[
-A=\begin{pmatrix}23&41\\67&12\end{pmatrix},\qquad s_1=\begin{pmatrix}1\\-1\end{pmatrix},\qquad s_2=\begin{pmatrix}0\\1\end{pmatrix}.
-\]
-Then $As_1=(23-41,\ 67-12)=(-18,55)$, and $t=As_1+s_2=(-18,56)\equiv(79,56) \pmod{97}$. The public key is $(A,t)$ with $t=(79,56)$. Anybody can see $t$, but finding the short vectors $(s_1,s_2)$ behind it is the LWE problem. Here the entries are tiny so that the search is trivial. In ML-DSA the vectors have hundreds of entries over a polynomial ring.
-\end{example}
-
-\begin{example}[Signing with aborts]\label{ex:fs-sign}
-Alice signs $m=\text{``PAY BOB 100''}$, whose ASCII codes add up to $654$. The bound for $z$ is $\gamma-\beta=19$. Her attempts are:
-
-\begin{center}\footnotesize\setlength{\tabcolsep}{3pt}
-\begin{tabular}{clllllll}
-\toprule
-\# & $y$ & $w=Ay \bmod 97$ & $\HB(w)$ & $c$ & $z=y+cs_1$ & $\HB(w-cs_2)$ & result\\
-\midrule
-1 & $(19,-4)$ & $(79,61)$ & $(9,7)$ & $+1$ & $(20,-5)$ & $(9,7)$ & abort: $|20|>19$\\
-2 & $(2,13)$ & $(94,96)$ & $(11,12)$ & $-1$ & $(1,14)$ & $(11,0)$ & abort: high bits\\
-3 & $(-19,9)$ & $(29,96)$ & $(3,12)$ & $-1$ & $(-20,10)$ & $(3,0)$ & abort: $|-20|>19$\\
-4 & $(-5,-17)$ & $(61,43)$ & $(7,5)$ & $+1$ & $(-4,-18)$ & $(7,5)$ & \textbf{accept}\\
-\bottomrule
-\end{tabular}
-\end{center}
-
-The details of attempt~1 are $w=Ay=(23\cdot 19-41\cdot 4,\ 67\cdot 19-12\cdot 4)=(273,\,1225)\equiv(79,61)$, $\HB(w)=(9,7)$, and $9+7+654=670$ is even so $c=+1$. The response $z=y+s_1=(20,-5)$ is too large, so Alice discards the attempt. Attempt~2 passes the size test, but $w-cs_2=(94,96)+(0,1)=(94,97)\equiv(94,0)$ has high bits $(11,0)\ne(11,12)$: adding $1$ wraps the second coordinate from $96$ around to $0$ modulo $97$, so the high bits change and a verifier computing $w-cs_2$ would hash different input. Attempt~4 passes both tests. With $w=(61,43)$, $c=+1$ (since $7+5+654=666$ is even) and $z=y+s_1=(-4,-18)$, the signature is
-\[
-\sigma=(z,c)=\big((-4,-18),\ +1\big).
-\]
-\end{example}
-
-\begin{example}[Verification]\label{ex:fs-ver}
-Bob receives $(m,\sigma)$ with $z=(-4,-18)$ and $c=+1$. First, $|{-4}|,|{-18}|\le 19$. Next,
-\[
-Az=(23\cdot(-4)+41\cdot(-18),\ 67\cdot(-4)+12\cdot(-18))=(-830,\,-484)\equiv(43,\,1),
-\]
-and $ct=(79,56)$, so $w'=Az-ct=(-36,-55)\equiv(61,42) \pmod{97}$. Its high bits are $\HB(w')=(7,5)$, the same as $\HB(w)$, even though $w'\ne w$. The hash input is therefore $(7,5)$ and $7+5+654=666$ is even, giving $c'=+1=c$. Bob accepts.
-\end{example}
-
-\begin{example}[A forgery attempt and a tampered message]\label{ex:fs-forge}
-Eve knows $A$ and $t$ but not $s_1,s_2$, and wants a signature on $m$. A short $z$ is easy to find, for instance $z=(0,0)$, but then $Az-ct=-ct$ is determined: for $c=+1$ it is $(-79,-56)\equiv(18,41)$ with $\HB=(2,5)$ and $2+5+654=661$ is odd, so the hash would give $c'=-1\ne+1$. The pair $(z,c)=((0,0),+1)$ is rejected. Trying $c=-1$ gives $Az-ct=(79,56)$ with $\HB=(9,7)$ and $16+654=670$, which is even, so the hash would require $c'=+1\ne-1$. Also rejected. Eve must find $z$ and $c$ that are simultaneously short, consistent with the hash, and satisfy a linear relation modulo $q$. With only two challenge values and tiny dimensions she could succeed by brute force, but with the real parameters this is an instance of the SIS problem, and no efficient algorithm is known.
-
-If Oscar changes the message to ``PAY BOB 101'' (ASCII sum $655$) and keeps $\sigma$, then Bob still computes $\HB(w')=(7,5)$, but now $7+5+655=667$ is odd, so he derives $c'=-1\ne c$ and rejects. In this toy scheme the challenge is a single bit, so a tampered message would slip through half of the time by luck (``PAY BOB 900'' with sum $662$ would in fact pass, since $674$ is even). In a real scheme $c$ is derived from a $256$-bit hash, so a changed message leads to a different challenge with overwhelming probability.
-\end{example}
-
-\subsection{Why aborts are necessary}
-
-The response $z=y+cs_1$ is the mask $y$ plus the secret contribution $cs_1$. If $y$ were taken from a huge range, $z$ would look uniform and the secret would be hidden, just as $k$ hides $d$ in Schnorr's $s=k+ed$. In the lattice setting $y$ must be small, since $z$ itself has to be short for the scheme to be secure against SIS forgeries. A small mask does not hide a secret completely: the endpoints of the range of $z$ give information away.
-
-Take the first coordinate with $y_1$ uniform in $\{-20,\dots,20\}$. If $c s_{1,1}=+1$ then $z_1$ takes values in $\{-19,\dots,21\}$, and if $cs_{1,1}=-1$ then $z_1$ takes values in $\{-21,\dots,19\}$. Seeing $z_1=21$ reveals that $cs_{1,1}=+1$, and seeing $z_1=-21$ reveals that $cs_{1,1}=-1$. With enough signatures an attacker could recover $s_1$ entry by entry. Aborting whenever $|z_1|>19$ removes exactly these revealing values: the accepted $z_1$ is uniform on $\{-19,\dots,19\}$ in \emph{both} cases, because every value in this range can be reached from exactly one $y_1\in\{-20,\dots,20\}$ for each sign. The distribution of accepted signatures is the same for every secret key, so signatures reveal nothing about $s_1$.
-
-\begin{figure}[h]
-\centering
-\begin{tikzpicture}[x=0.2cm,y=1cm]
-\fill[blue!25] (-20,0) rectangle (20,0.7);
-\node[anchor=east,font=\footnotesize] at (-23,0.35) {$y_1$};
-\fill[blue!25] (-19,-1.2) rectangle (19,-0.5);
-\fill[red!40] (19,-1.2) rectangle (21,-0.5);
-\node[anchor=east,font=\footnotesize,align=right] at (-23,-0.85) {$z_1$ if $cs_{1,1}=+1$};
-\fill[blue!25] (-19,-2.4) rectangle (19,-1.7);
-\fill[red!40] (-21,-2.4) rectangle (-19,-1.7);
-\node[anchor=east,font=\footnotesize,align=right] at (-23,-2.05) {$z_1$ if $cs_{1,1}=-1$};
-\draw[dashed] (-19,0.9) -- (-19,-2.7);
-\draw[dashed] (19,0.9) -- (19,-2.7);
-\draw[->] (-23,-2.7) -- (24,-2.7);
-\foreach \x in {-19,0,19}{\draw (\x,-2.7) -- (\x,-2.8) node[below,font=\scriptsize] {$\x$};}
-\end{tikzpicture}
-\caption{Rejection sampling for one coordinate. The mask $y_1$ is uniform on $[-20,20]$. Shifting by $cs_{1,1}=\pm1$ moves the range, and the red parts exist for only one sign. Rejecting every $z_1$ outside $[-19,19]$ discards the red parts and leaves the same uniform distribution for both signs.}
-\end{figure}
-
-The price is that signing sometimes fails and has to be repeated. In the real schemes the parameters are tuned so that the expected number of attempts is small (about four to five for ML-DSA), and the rejected attempts are never output.
-
-\begin{figure}[h]
-\centering
-\begin{tikzpicture}[x=1cm,y=1cm]
-\node[actor] (A) at (0,0) {Alice (signer)};
-\node[actor] (B) at (10,0) {Bob (verifier)};
-\draw[life] (A) -- (0,-7.2); \draw[life] (B) -- (10,-7.2);
-\node[box,align=left] at (0,-1.3) {secret $(s_1,s_2)$;\ public $(A,t)$};
-\draw[msg] (0,-2.1) -- (10,-2.1) node[midway,above,font=\footnotesize] {publishes $(A,t)$ (once)};
-\node[box,align=left] at (0,-3.4) {repeat: pick $y$, $w=Ay$,\\$c=\Hash(\HB(w),m)$, $z=y+cs_1$;\\restart if $z$ too long or\\$\HB(w-cs_2)\ne\HB(w)$};
-\draw[msg] (0,-4.7) -- (10,-4.7) node[midway,above,font=\footnotesize] {$(m,\ z,\ c)$};
-\node[box,align=left] at (10,-5.5) {$w'=Az-ct$};
-\node[box,fill=green!10,align=left] at (10,-6.4) {accept iff $z$ short and\\$c=\Hash(\HB(w'),m)$};
-\end{tikzpicture}
-\caption{The interaction in a Fiat--Shamir-with-aborts signature. Alice's restarts are local and never seen by Bob.}
-\end{figure}
-
-\subsection{From the toy to ML-DSA and Falcon}
-
-The toy scheme has the structure of ML-DSA, but the real scheme differs in scale and in a few details. The entries of $A,y,z,s_1,s_2$ are not integers but polynomials in the ring $R_q=\Z_q[X]/(X^{256}+1)$ with $q=8380417$, and $A$ is a $k\times\ell$ matrix of such polynomials (a module), where $(k,\ell)=(4,4),(6,5),(8,7)$ for the three security levels ML-DSA-44, ML-DSA-65 and ML-DSA-87. The challenge $c$ is a polynomial with exactly $\tau$ coefficients equal to $\pm1$ and all others zero ($\tau=39,49,60$ for the three levels), so that $cs_1$ stays short, and it is computed by hashing $\HB(w)$ together with a hash of the message. The public key is compressed by dropping the low-order bits of $t$, and the signature carries a small \emph{hint} that lets the verifier still recover $\HB(w)$ correctly. Security rests on Module-LWE (hiding $s_1,s_2$) and Module-SIS (preventing forgery).
-
-\begin{table}[h]
-\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{lllrrl}
-\toprule
-Scheme & Hard problem & Design & Public key & Signature & Quantum-safe\\
-\midrule
-RSA-3072 (PSS) & factoring / RSA & hash-and-sign & 384 B & 384 B & no\\
-Schnorr (BIP~340) & ECDLP & Fiat--Shamir & 32 B & 64 B & no\\
-ML-DSA-44 (Dilithium) & Module-LWE/SIS & Fiat--Shamir with aborts & 1312 B & 2420 B & yes\\
-Falcon-512 & NTRU-SIS & hash-and-sign (GPV) & 897 B & about 666 B & yes\\
-\bottomrule
-\end{tabular}
-\caption{Approximate key and signature sizes. Lattice signatures are roughly an order of magnitude larger than elliptic-curve ones, which is the main practical cost of post-quantum security, for instance in a blockchain where every transaction carries a signature.}\label{tab:sizes}
-\end{table}
-
-\subsection{Summary of the three families}
-
-RSA signatures raise a hash to the secret power $d$, and verification raises the signature to the public power $e$; the trapdoor is knowing the factorization of $n$. Bitcoin's Schnorr signatures commit to a random point $R=kG$, bind it to the message and the public key through a hash, and respond with a value $s$ that mixes the nonce $k$ with the secret key $d$ linearly; the trapdoor is the discrete logarithm problem on the curve. Lattice signatures either use a short basis as a trapdoor for CVP (hash-and-sign, with Gaussian sampling to hide the basis) or follow the Schnorr pattern with small vectors and rejection sampling (Fiat--Shamir with aborts); their security comes from LWE and SIS. All three obey the same interface $(\Gen,\Sign,\Ver)$ from Section~0, all three hash the message before using it, and the first two are broken by a quantum computer while the third is believed to resist it.
+RSA signatures raise a hash to the secret power $d$, and verification raises the signature to the public power $e$; the trapdoor is knowing the factorization of $n$. Schnorr signatures commit to a random value $R=kG$ (or $R=g^k$ in a multiplicative group), bind it to the message and the public key through a hash, and respond with a value $s$ that mixes the nonce $k$ with the secret key $d$ linearly; the trapdoor is the discrete logarithm problem, on the curve or in $\Z_p^*$. Both obey the same interface $(\Gen,\Sign,\Ver)$ from Section~0, and both hash the message before using it.
 
 %=====================================================================
 \section{Certificates and the TLS Handshake}
@@ -889,7 +672,7 @@ A browser cannot hold the public key of every website's CA, and a CA's most valu
 Bob accepts $\pk_A$ for the name \texttt{alice.example} if (i)~the leaf certificate names \texttt{alice.example} and is within its validity period, (ii)~each certificate in the chain is correctly signed by the key in the certificate above it, and (iii)~the top of the chain is a root key that Bob already trusts.
 \end{definition}
 
-In the chain of Figure~\ref{fig:chain} there are two signature verifications, and each of them is an ordinary run of $\Ver$ from Section~0. Any of the three families of the previous sections can be used for any link.
+In the chain of Figure~\ref{fig:chain} there are two signature verifications, and each of them is an ordinary run of $\Ver$ from Section~0. Either of the two families of the previous sections can be used for any link.
 
 \subsection{When the chain breaks}
 
@@ -953,9 +736,5 @@ Oscar recorded an earlier connection in which Bob's nonce was $N=4120$. In that 
 
 Now Bob opens a new connection with the nonce $N=7391$, and Oscar answers in place of Alice. He forwards the genuine certificate chain and replays the recorded signature $113$. He cannot make a new one, since he does not know $d=2753$. Bob's transcript hash is $1640$, but $113^{17} \bmod 3233=1627\ne 1640$, so Bob aborts the handshake. Without the nonce the transcript would be the same in every connection, and the recorded signature would be accepted.
 \end{example}
-
-\subsection{Signature sizes in certificate chains}
-
-A TLS handshake with the chain of Figure~\ref{fig:chain} carries three signatures: the one on the leaf certificate, the one on the intermediate certificate, and \texttt{CertificateVerify}, together with two certified public keys. With elliptic-curve signatures of roughly $70$ bytes and keys of $65$ bytes, this adds up to about $350$ bytes. With ML-DSA-44 from Table~\ref{tab:sizes} (signatures of $2420$ bytes and public keys of $1312$ bytes) it is about $3\cdot 2420+2\cdot 1312\approx 9.9$ kilobytes. Large handshakes cost time on slow connections, which is a practical reason why replacing the signatures in certificate chains by post-quantum ones is a difficult engineering problem, in addition to the mathematical one of Section~3.
 
 \end{document}
