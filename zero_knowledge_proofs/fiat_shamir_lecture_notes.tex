@@ -123,11 +123,15 @@ Peggy can switch sides only by opening the door.}
 \label{fig:cave}
 \end{figure}
 
+Each round has three moves:
 \begin{enumerate}[itemsep=1pt]
-  \item Peggy walks in and takes path $A$ or path $B$. Victor, waiting outside, cannot see which.
-  \item Victor walks to the entrance and shouts which path he wants Peggy to come out of.
-  \item If Peggy knows the word, she can always do this: if she is on the wrong side, she opens the door and crosses.
+  \item \textbf{Commitment.} Peggy walks in and takes path $A$ or path $B$. Victor, waiting outside, cannot see which.
+  \item \textbf{Challenge.} Victor walks to the entrance and shouts which path he wants Peggy to come out of.
+  \item \textbf{Response.} Peggy comes out of the requested side. If she knows the word she can always do this:
+        if she is on the wrong side, she opens the door and crosses.
 \end{enumerate}
+Victor then \textbf{verifies} by looking at which side she came out of.
+The Schnorr protocol in Section~\ref{sec:schnorr} has exactly the same three moves.
 A cheater who does not know the word is on the requested side only by luck, with probability $1/2$.
 After $t$ repetitions her chance of surviving every round is $2^{-t}$. And Victor learns \emph{nothing}
 about the word: all he ever sees is Peggy coming out of the side he asked for.
@@ -214,6 +218,37 @@ to do anything he could not do before, such as pretend to be Alice.
 Return to the cave. One repetition of the story is a \textbf{round}.
 In each round Victor sees only two things: which side he \textbf{shouted}, and which side Peggy \textbf{came out of}.
 He never sees which path she took in, and he never sees the door.
+
+\textbf{Moves, messages and the transcript.}
+In the cave, the three moves are \emph{actions} in the physical world, not messages.
+In the Schnorr protocol they are \emph{messages}: numbers sent from one party to the other.
+\begin{center}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.6cm}@{}}
+\toprule
+\textbf{Move} & \textbf{Cave (an action)} & \textbf{Does Victor see it?} & \textbf{Schnorr (a message)}\\
+\midrule
+Commitment & Peggy enters by path $A$ or $B$ & only \emph{that} she went in, not \emph{which} path & $R=g^k$\\
+Challenge & Victor shouts a side & yes (he chose it) & $c$\\
+Response & Peggy exits from a side & yes & $s$\\
+\bottomrule
+\end{tabular}
+\end{center}
+So the cave transcript records only two things per round, the shout and the exit, while the Schnorr transcript
+$(R,c,s)$ has three. Why the difference?
+
+A commitment must do two jobs:
+\begin{itemize}[itemsep=1pt]
+  \item \textbf{Hiding:} it must not reveal the prover's choice to the verifier.
+  \item \textbf{Binding:} once made, the prover cannot change it after seeing the challenge.
+\end{itemize}
+In the cave, the \emph{rock} does both jobs for free: the walls hide Peggy's path from Victor, and the locked door stops
+her from switching sides. The commitment never needs to be shown to Victor; the cave itself enforces it.
+The only trace it leaves is an empty message, ``I am inside, ready''.
+
+In mathematics there are no walls. To be bound to her choice, Alice must actually \emph{send} something that fixes it,
+and Bob needs that value to carry out his check $g^s\equiv R\,h^c$. The number $R=g^k$ plays the role of the rock:
+it is \emph{binding} because it determines $k$, and \emph{hiding} because finding $k$ from $R$ is a discrete logarithm problem.
+That is why the commitment becomes a visible message and the transcript grows to three entries.
 
 \textbf{Completeness (an honest Peggy is accepted).}
 If Peggy knows the word, she can come out of whichever side Victor asks for: if she is already on that side she walks out;
@@ -428,7 +463,7 @@ This gives a \emph{public} number $h$ and a \emph{private} number $x$, like a lo
 \end{enumerate}
 
 % =====================================================================
-\section{The Schnorr Protocol}
+\section{The Schnorr Protocol}\label{sec:schnorr}
 % =====================================================================
 
 \subsection{Setup (done once)}
