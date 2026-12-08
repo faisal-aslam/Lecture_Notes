@@ -4,10 +4,11 @@
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{enumitem}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{xcolor}
 \usepackage[most]{tcolorbox}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
 \usepackage[colorlinks=true,linkcolor=blue!50!black]{hyperref}
 
 \setlength{\parskip}{0.5em}
@@ -20,6 +21,8 @@
   title={#1},fonttitle=\bfseries\small,boxrule=0.6pt,arc=2pt}
 \newtcolorbox{warnbox}[1]{colback=red!4,colframe=red!55!black,
   title={#1},fonttitle=\bfseries\small,boxrule=0.6pt,arc=2pt}
+\newtcolorbox{insight}[1][]{colback=orange!5,colframe=orange!70!black,
+  title={Insight},fonttitle=\bfseries\small,boxrule=0.6pt,arc=2pt,#1}
 
 \theoremstyle{definition}
 \newtheorem{definition}{Definition}
@@ -46,26 +49,27 @@
 
 \begin{keybox}{What you should be able to do after this lecture}
 \begin{enumerate}[leftmargin=*,itemsep=1pt]
-  \item Say what we want from a zero-knowledge proof (three properties).
-  \item Define prover, verifier, statement, witness, and ``zero-knowledge''.
+  \item State the three properties we want from a zero-knowledge proof.
+  \item Define prover, verifier, statement, witness, transcript and simulator.
   \item Run the Schnorr (discrete-log) protocol by hand on small numbers.
-  \item Explain \emph{why} it is complete, sound, and zero-knowledge.
-  \item See how replacing the verifier's challenge by a hash (the Fiat--Shamir step) turns this
-        proof into a digital signature.
+  \item Explain \emph{why} it is complete, sound and zero-knowledge.
+  \item Explain how replacing the verifier's challenge by a hash (the Fiat--Shamir step) turns this
+        proof into a digital signature, and why the result convinces everyone, not just one verifier.
 \end{enumerate}
 \end{keybox}
 
 \begin{keybox}{A note on names}
 \begin{itemize}[leftmargin=*,itemsep=1pt]
-  \item \textbf{Fiat--Shamir identification (1986)} is a similar proof based on square roots modulo $n=pq$.
+  \item \textbf{Fiat--Shamir identification (1986)} is an older, similar proof based on square roots modulo $n=pq$.
   \item \textbf{Schnorr identification (1989)} is the version based on the \emph{discrete logarithm problem}.
         This is the proof we study today.
-  \item The \textbf{Fiat--Shamir transform} (or heuristic) is the trick of replacing the verifier's challenge by a hash.
-        Applied to Schnorr's proof it gives \textbf{Schnorr signatures}, which is why the name is used for this whole family.
+  \item The \textbf{Fiat--Shamir transform} (or \emph{heuristic}) is the trick of replacing the verifier's challenge by a hash.
+        Applied to Schnorr's proof it gives \textbf{Schnorr signatures}. This is why the name ``Fiat--Shamir'' is attached
+        to the whole family.
 \end{itemize}
 \end{keybox}
 
-\textbf{Pre-requisites assumed:} modular arithmetic, exponentiation modulo a prime, and the idea that
+\textbf{Prerequisites:} modular arithmetic, exponentiation modulo a prime, and the idea that
 computing discrete logarithms is hard. Nothing else.
 
 % =====================================================================
@@ -73,35 +77,65 @@ computing discrete logarithms is hard. Nothing else.
 % =====================================================================
 
 \textbf{Everyday example: logging in.} You type your password into a website. The website
-now \emph{knows} your password. If the website is hacked, or is a fake website, your
-password is stolen. Proving that you know a secret by \emph{showing} the secret is dangerous.
+now \emph{knows} your password. If the website is hacked, or is a fake copy of the real one, your
+password is stolen. Proving that you know a secret by \emph{showing} it is dangerous: the proof
+and the secret are the same thing.
 
 \begin{keybox}{The central question}
-Can Alice convince Bob that she knows a secret, \emph{without Bob learning anything
+Can Alice convince Bob that she knows a secret \emph{without Bob learning anything
 about the secret}, not even a single bit?
 \end{keybox}
 
-This sounds impossible. Bob finishes the interaction convinced, yet knows nothing new.
-Zero-knowledge proofs show that it is possible.
+At first this sounds impossible: at the end Bob is convinced, yet he knows nothing new.
+Zero-knowledge proofs show that it can be done.
 
-\subsection{A story: the cave of Ali Baba}
-A circular cave has one entrance and a magic door deep inside, blocking the loop. The door
-opens only with a secret word. Peggy claims to know the word; Victor wants to be sure,
-but Peggy will not tell him.
+\subsection{A story: the cave of Ali Baba}\label{sec:cave}
+A circular cave has one entrance. Deep inside, a magic door blocks the loop, so the two paths
+$A$ and $B$ meet only at that door (Figure~\ref{fig:cave}). The door opens only with a secret word.
+Peggy claims to know the word. Victor wants to be sure, but Peggy will not tell him the word.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\small]
+  % tunnel ring and entrance corridor
+  \fill[gray!20,even odd rule] (0,0) circle (2.25) (0,0) circle (1.65);
+  \fill[gray!20] (-0.3,-3.4) rectangle (0.3,-2.0);
+  \draw[thick] (0,0) circle (1.65);
+  \draw[thick] (-0.3,-3.4) -- (-0.3,-2.23);
+  \draw[thick] (0.3,-3.4) -- (0.3,-2.23);
+  \draw[thick] (-0.3,-2.23) arc[start angle=262.3,end angle=-82.3,radius=2.25];
+  % door
+  \draw[red!70!black,line width=3pt] (0,1.6) -- (0,2.3);
+  \node[red!70!black,above] at (0,2.35) {magic door};
+  % path labels
+  \node[left] at (-2.4,0.2) {\textbf{path $A$}};
+  \node[right] at (2.4,0.2) {\textbf{path $B$}};
+  % Peggy
+  \fill[blue!60!black] (205:1.95) circle (3.5pt);
+  \node[blue!60!black,left] at (205:2.35) {Peggy};
+  % Victor
+  \fill[green!40!black] (0,-3.75) circle (3.5pt);
+  \node[green!40!black,right] at (0.15,-3.75) {Victor waits here, shouts ``$A$'' or ``$B$''};
+  \node[gray!50!black] at (0,0) {rock};
+\end{tikzpicture}
+\caption{The cave of Ali Baba. Victor stands at the entrance and cannot see which path Peggy took.
+Peggy can switch sides only by opening the door.}
+\label{fig:cave}
+\end{figure}
 
 \begin{enumerate}[itemsep=1pt]
-  \item Peggy walks in and takes path $A$ or path $B$ (Victor cannot see which).
-  \item Victor walks to the entrance and shouts which path he wants her to come out of.
-  \item If Peggy knows the word, she can always comply (she opens the door if needed).
+  \item Peggy walks in and takes path $A$ or path $B$. Victor, waiting outside, cannot see which.
+  \item Victor walks to the entrance and shouts which path he wants Peggy to come out of.
+  \item If Peggy knows the word, she can always do this: if she is on the wrong side, she opens the door and crosses.
 \end{enumerate}
-A cheater who does not know the word has only a $1/2$ chance of being on the right side.
-After $t$ repetitions her chance of surviving is $2^{-t}$. Victor learns \emph{nothing}
-about the word. All he sees is Peggy coming out of the side he asked for.
+A cheater who does not know the word is on the requested side only by luck, with probability $1/2$.
+After $t$ repetitions her chance of surviving every round is $2^{-t}$. And Victor learns \emph{nothing}
+about the word: all he ever sees is Peggy coming out of the side he asked for.
 
 \begin{plain}
 Victor asks a question that only someone with the secret can \emph{always} answer.
-A single success could be luck; many successes cannot be. Our protocol does the same thing with
-mathematics in place of the cave, and with a much bigger set of possible questions.
+One success could be luck; many successes in a row cannot be. Our protocol does the same thing with
+mathematics in place of the cave, and with a far bigger set of possible questions.
 \end{plain}
 
 % =====================================================================
@@ -112,29 +146,29 @@ mathematics in place of the cave, and with a much bigger set of possible questio
 
 \begin{definition}[Prover and verifier]
 The \textbf{prover} $\PP$ is the party who wants to convince the other of something.
-The \textbf{verifier} $\VV$ is the party who checks the claim. Both may be algorithms.
+The \textbf{verifier} $\VV$ is the party who checks the claim. Both may be computer programs.
 \end{definition}
 
 \begin{definition}[Statement and witness]
-The \textbf{statement} is the public claim being proved (known to both).
-A \textbf{witness} is a secret piece of information that makes the statement true
-(known only to the prover).
+The \textbf{statement} is the public claim being proved; both parties know it.
+A \textbf{witness} is a secret piece of information that makes the statement true;
+only the prover knows it.
 \end{definition}
 
 \begin{definition}[Protocol, round, transcript]
 A \textbf{protocol} is a fixed sequence of messages exchanged between $\PP$ and $\VV$.
-One back-and-forth is a \textbf{round}. The list of all messages exchanged is the
+One back-and-forth exchange is a \textbf{round}. The list of all messages exchanged is the
 \textbf{transcript}.
 \end{definition}
 
 \begin{definition}[Honest and cheating parties]
 An \textbf{honest} party follows the protocol. A \textbf{cheating prover} tries to convince
-$\VV$ of a claim without knowing the witness. A \textbf{cheating verifier}
-deviates from the protocol, trying to extract the secret.
+$\VV$ without knowing the witness. A \textbf{cheating verifier}
+deviates from the protocol in the hope of learning something about the secret.
 \end{definition}
 
-\begin{example}[In our lecture]
-\emph{Statement:} ``I know the discrete logarithm of $h$ to the base $g$'' (both $g$ and $h$ are public).
+\begin{example}[In this lecture]
+\emph{Statement:} ``I know the discrete logarithm of $h$ to the base $g$'' ($g$ and $h$ are public).
 \emph{Witness:} the number $x$ with $g^x=h$. \emph{Prover:} Alice. \emph{Verifier:} Bob.
 \end{example}
 
@@ -143,89 +177,254 @@ deviates from the protocol, trying to extract the secret.
 \begin{definition}[Completeness]
 If the statement is true and both parties are honest, $\VV$ always accepts.
 \end{definition}
-\begin{plain}An honest person with the real secret is never rejected.\end{plain}
+\begin{plain}An honest person who really has the secret is never rejected.\end{plain}
 
 \begin{definition}[Soundness]
-If the prover does not know a witness, then (no matter how she behaves) $\VV$
-accepts only with negligible probability.
+If the prover does not know a witness, then, no matter how she behaves, $\VV$
+accepts only with negligible (tiny) probability.
 \end{definition}
-\begin{plain}A cheater cannot fool Bob, except with tiny luck.\end{plain}
+\begin{plain}A cheater cannot fool Bob, except by extremely unlikely luck.\end{plain}
 
 \begin{definition}[Zero-knowledge]
 The protocol is \textbf{zero-knowledge} if everything $\VV$ sees during the interaction
 (the transcript) is something $\VV$ \emph{could have produced alone, without the prover and
-without the witness}. Formally: there is an efficient algorithm, the \textbf{simulator},
-that outputs fake transcripts which are indistinguishable from real ones.
+without the witness}. Formally: there is an efficient algorithm, called the \textbf{simulator},
+that outputs fake transcripts which cannot be distinguished from real ones.
 \end{definition}
 \begin{plain}
-If Bob could make up an identical-looking conversation by himself, then the real
-conversation cannot have taught him anything. This is the clever idea behind the
-whole subject: \emph{knowledge = something you could not have computed yourself}.
+If Bob could invent an identical-looking conversation by himself, then the real
+conversation cannot have taught him anything. This is the central idea of the
+whole subject: \emph{knowledge is something you could not have computed yourself}.
 \end{plain}
+
+\begin{insight}
+Zero-knowledge does \emph{not} mean ``Bob learns nothing at all''. Bob does learn one thing: that the statement is true
+(Alice knows $x$). Zero-knowledge means he learns \emph{nothing beyond that}. In particular, he cannot use what he saw
+to do anything he could not do before, such as pretend to be Alice.
+\end{insight}
 
 \begin{keybox}{Summary of the goal}
 \centering
-\textbf{Completeness} (honest succeeds) \;+\; \textbf{Soundness} (cheater fails)
+\textbf{Completeness} (honest prover succeeds) \;+\; \textbf{Soundness} (cheater fails)
 \;+\; \textbf{Zero-knowledge} (nothing leaks)
 \end{keybox}
+
+\subsection{The cave story and the three properties}
+
+Return to the cave. One repetition of the story is a \textbf{round}.
+In each round Victor sees only two things: which side he \textbf{shouted}, and which side Peggy \textbf{came out of}.
+He never sees which path she took in, and he never sees the door.
+
+\textbf{Completeness (an honest Peggy is accepted).}
+If Peggy knows the word, she can come out of whichever side Victor asks for: if she is already on that side she walks out;
+otherwise she opens the door and crosses. Every round succeeds, and Victor accepts after all $t$ rounds.
+
+\textbf{Soundness (a cheating Peggy is caught).}
+Suppose Peggy does not know the word. She must choose a path \emph{before} hearing Victor's request, say path $A$.
+\begin{itemize}[itemsep=1pt]
+  \item If Victor shouts ``$A$'' (probability $\tfrac12$), she walks out and passes this round.
+  \item If Victor shouts ``$B$'', she is stuck behind a door she cannot open, and Victor catches her.
+\end{itemize}
+So she passes one round with probability $\tfrac12$, and all $t$ independent rounds with probability $2^{-t}$:
+\begin{center}
+\begin{tabular}{@{}c|cccc@{}}
+rounds $t$ & 1 & 5 & 10 & 20\\\hline
+cheating Peggy survives & $\tfrac12$ & $\tfrac1{32}$ & $\approx 0.001$ & $<10^{-6}$
+\end{tabular}
+\end{center}
+Do not confuse the two probabilities:
+\begin{center}
+\begin{tabular}{@{}p{4.6cm}p{6.2cm}p{3.2cm}@{}}
+\toprule
+ & \textbf{Probability Victor accepts} & \textbf{Property}\\
+\midrule
+Honest Peggy (knows the word) & exactly $1$, in every round & completeness\\
+Cheating Peggy (no word) & $2^{-t}$, so she is rejected with probability $1-2^{-t}$ & soundness\\
+\bottomrule
+\end{tabular}
+\end{center}
+More rounds push $1-2^{-t}$ towards $1$, so cheating gets harder. They do not change the honest Peggy's probability,
+which is already $1$.
+
+There is a deeper way to see soundness. Suppose that, having entered along \emph{one} path, Peggy is able to
+come out of \emph{either} side, whichever is requested. Then she must be able to pass through the door, which means
+she \emph{knows} the word. \textbf{Being able to answer both possible requests is the same as having the secret.}
+We will meet exactly this argument again in the mathematics (Section~\ref{sec:soundness}).
+
+\textbf{Zero-knowledge (Victor learns nothing).}
+The transcript of a run lists, for each round, the side Victor shouted and the side Peggy came out of.
+Here are two transcripts of six rounds:
+\begin{center}
+\begin{tabular}{@{}c|cc|cc@{}}
+\toprule
+ & \multicolumn{2}{c|}{\textbf{Video 1}} & \multicolumn{2}{c@{}}{\textbf{Video 2}}\\
+Round & Victor shouts & Peggy exits & Victor shouts & Peggy exits\\
+\midrule
+1 & $A$ & $A$ & $B$ & $B$\\
+2 & $B$ & $B$ & $B$ & $B$\\
+3 & $B$ & $B$ & $A$ & $A$\\
+4 & $A$ & $A$ & $B$ & $B$\\
+5 & $A$ & $A$ & $A$ & $A$\\
+6 & $B$ & $B$ & $A$ & $A$\\
+\bottomrule
+\end{tabular}
+\end{center}
+One video was filmed with the real Peggy, who knows the word. The other was made by Victor \emph{alone}, with no Peggy and no word:
+for each round he flipped a coin to decide which side to ``shout'', and then simply filmed someone
+coming out of that very side. You cannot tell which video is which, because in both every row is just
+``a random side is shouted, and the exit is that same side''. Victor's recipe for making such a video is the
+\textbf{simulator} of the cave:
+\begin{keybox}{Victor's fake video (no secret needed)}
+For each round: (1) flip a coin to choose a side; (2) record ``shouted: this side''; (3) record ``exit: the same side''.
+\end{keybox}
+
+\begin{insight}
+There is a second, even more convincing way to fake the video. Hire an actress who does \emph{not} know the word.
+In each round she enters a random path, Victor shouts a random side, and whenever she is on the wrong side the
+take is simply \textbf{cut from the film} and the round is filmed again. About half the takes are thrown away, but
+the edited film looks exactly like a real one. This is how simulators work in general: they are allowed to
+\emph{rewind and retry}, which a real cheating prover facing a live verifier cannot do.
+\end{insight}
+
+\begin{plain}
+Everything Victor saw in the real run, he could have produced himself without Peggy. So the real run cannot have taught him
+anything about the word.
+\end{plain}
+For the same reason, a recording of the real run proves nothing to a third person, Carol: Victor could have faked it.
+Only a \emph{live} run, in which Victor himself chooses the sides unpredictably, convinces Victor.
+
+\textbf{Why Victor's shout must be unpredictable.}
+If a cheating Peggy knew in advance which side Victor would call, she would enter on exactly that side every time and
+pass without the word. So the request must be chosen at random, \emph{after} Peggy has entered the cave.
 
 % =====================================================================
 \section{Mathematical Background}
 % =====================================================================
 
-\subsection{A group of prime order}
-Let $p$ be a large prime. Work with numbers modulo $p$. Pick a number $g$ whose powers
-$g^0,g^1,g^2,\dots$ repeat after exactly $q$ steps, where $q$ is a prime that divides $p-1$.
-We say $g$ has \textbf{order} $q$: $g^q\equiv 1 \mmod{p}$ and no smaller positive power equals $1$.
-The set $\{g^0,\dots,g^{q-1}\}$ is a \textbf{subgroup} of size $q$.
+\subsection{Cyclic groups and subgroups of prime order}
+Let $p$ be a large prime. The numbers $1,2,\dots,p-1$ with multiplication modulo $p$ form a \textbf{group}, written $\ZZ_p^{*}$:
+multiplying two members gives a member, and every member has an inverse. It has $p-1$ members; this number is the \textbf{order of the group}.
 
-\begin{example}[Our toy group]
-Take $p=23$, $q=11$ (note $11\mid 22$), $g=2$. The powers of $2$ modulo $23$ are
+\begin{definition}[Order of an element, generated subgroup, cyclic group]
+Let $g\in\ZZ_p^{*}$. The \textbf{order of $g$} is the smallest $q>0$ with $g^{q}\equiv 1 \mmod{p}$.
+The set
+\[
+   G=\langle g\rangle=\{g^{0},g^{1},\dots,g^{q-1}\}
+\]
+is the \textbf{subgroup generated by $g$}. It is a \textbf{cyclic group}: a group in which a single member $g$
+(a \textbf{generator}) produces every member as one of its powers. Its size is the order $q$ of $g$.
+\end{definition}
+
+\begin{definition}[Group of prime order]
+A group is of \textbf{prime order} if its number of members is a prime number.
+\end{definition}
+
+\textbf{Which group do we use?} We choose $g$ so that its order $q$ is a \emph{prime}. Then $G=\langle g\rangle$ is a
+\textbf{cyclic subgroup of $\ZZ_p^{*}$ of prime order $q$}. By Lagrange's theorem the order of a subgroup always divides the
+order of the whole group, so $q$ divides $p-1$.
+
+\begin{keybox}{Cyclic and prime order are different properties}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Cyclic:} the group is generated by one element.
+  \item \textbf{Prime order:} the number of members is prime.
+  \item Every group of prime order is cyclic (in fact every member other than $1$ is a generator), but a cyclic group need not have
+        prime order. For example $\ZZ_{23}^{*}$ is cyclic with $22$ members, and $22$ is not prime.
+\end{itemize}
+So we do not work in all of $\ZZ_p^{*}$, but in a subgroup $G\subset\ZZ_p^{*}$ that is both cyclic and of prime order $q$.
+\end{keybox}
+
+\textbf{Why we insist on prime order.}
+\begin{enumerate}[label=(\roman*),itemsep=1pt]
+  \item Every member $h\neq 1$ of $G$ is itself a generator, so every public key $h=g^{x}$ with $x\neq 0$ is equally good.
+  \item Exponents live in $\Zq$, and because $q$ is prime, every nonzero number has an inverse modulo $q$.
+        The soundness proof divides by $c-c'$, so it needs this.
+  \item If the order of the group has small factors, the discrete logarithm problem splits into several small, easy problems
+        (the Pohlig--Hellman attack). A large prime order rules this out.
+\end{enumerate}
+
+\begin{example}[Our toy group]\label{ex:toy}
+In $\ZZ_{23}^{*}$ (order $22$) take $g=2$. The powers of $2$ modulo $23$ are
 \begin{center}
 \begin{tabular}{@{}c|ccccccccccc@{}}
 $i$ & 0&1&2&3&4&5&6&7&8&9&10\\\hline
 $2^i \bmod 23$ & 1&2&4&8&16&9&18&13&3&6&12
 \end{tabular}
 \end{center}
-and $2^{11}=2048\equiv 1$, so $2$ has order $11$. Exponents live in $\mathbb{Z}_{11}$, because exponents are
-only meaningful modulo $q$: $2^{14}=2^{3}$.
+and $2^{11}=2048\equiv 1$, so $2$ has order $q=11$, which is prime and divides $22$.
+Thus $G=\langle 2\rangle$ is a cyclic subgroup of order $11$. (It consists of exactly the squares modulo $23$.)
+Exponents live in $\mathbb{Z}_{11}$, because only their value modulo $q$ matters; for example $2^{14}=2^{11}\cdot 2^{3}=2^{3}$.
+Keep this table at hand: every worked example in these notes uses it.
 \end{example}
 
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+  \draw[gray!40,line width=6pt] (0,0) circle (2.2);
+  \foreach \i/\v in {0/1,1/2,2/4,3/8,4/16,5/9,6/18,7/13,8/3,9/6,10/12} {
+    \fill[blue!60!black] ({90-\i*360/11}:2.2) circle (2.6pt);
+    \node at ({90-\i*360/11}:2.85) {$g^{\i}=\v$};
+  }
+  \foreach \i in {0,...,10} {
+    \draw[->,red!70!black,thick] ({90-\i*360/11-6}:1.75) arc[start angle={90-\i*360/11-6},end angle={90-\i*360/11-26.7},radius=1.75];
+  }
+  \node[align=center,red!70!black] at (0,0) {each arrow:\\ multiply by $g=2$};
+\end{tikzpicture}
+\caption{The subgroup $G=\langle 2\rangle$ inside $\ZZ_{23}^{*}$. Multiplying by $g$ moves one step clockwise.
+After $q=11$ steps you are back at $1$. Computing $g^x$ means ``walk $x$ steps'' (easy); the discrete logarithm asks
+``how many steps did someone walk to reach this point?'' (hard when the circle is huge).}
+\label{fig:circle}
+\end{figure}
+
 \begin{plain}
-Think of the powers of $g$ as a circle of $q$ points. Multiplying powers adds exponents
-($g^a g^b=g^{a+b}$), and going around the circle brings you back to start.
-All exponent arithmetic is done modulo $q$.
+$\ZZ_p^{*}$ is a big circle of $p-1$ points. We use a smaller circle inside it, with a prime number $q$ of points, all of
+which are powers of $g$ (Figure~\ref{fig:circle}). Multiplying powers adds exponents ($g^a g^b=g^{a+b}$), and going once
+around the circle brings you back to the start. That is why all exponent arithmetic is done modulo $q$, while the group
+elements themselves are computed modulo $p$.
 \end{plain}
+
+\begin{warnbox}{Two moduli: do not mix them up}
+Group elements such as $g$, $h$, $R$ are numbers \textbf{modulo $p$} (here $23$).
+Exponents such as $x$, $k$, $c$, $s$ are numbers \textbf{modulo $q$} (here $11$).
+A very common mistake is to reduce an exponent modulo $p$ or an element modulo $q$.
+\end{warnbox}
 
 \subsection{The discrete logarithm problem}
 
 \begin{definition}[Discrete logarithm]
-Given $g$ and $h=g^x \bmod p$, the number $x\in\Zq$ is the \textbf{discrete logarithm} of $h$ to base $g$.
+Let $G=\langle g\rangle$ be a cyclic group of prime order $q$ and let $h\in G$. Since $g$ generates $G$, there is exactly one
+$x\in\Zq$ with $h=g^x \bmod p$. This $x$ is the \textbf{discrete logarithm} of $h$ to the base $g$.
 \end{definition}
 
 \begin{keybox}{The hardness assumption we rely on}
 \begin{itemize}[leftmargin=*,itemsep=1pt]
-  \item \textbf{Easy:} given $x$, compute $h=g^x \bmod p$ (fast square-and-multiply).
-  \item \textbf{Believed hard:} given only $g$, $h$ and a huge $p$ (say $q\approx 2^{256}$),
+  \item \textbf{Easy:} given $x$, compute $h=g^x \bmod p$ (by fast square-and-multiply, about $\log_2 x$ steps).
+  \item \textbf{Believed hard:} given only $g$, $h$ and the group, with $q$ huge (say $q\approx 2^{256}$),
         find $x$. This is the \textbf{discrete logarithm problem (DLP)}.
 \end{itemize}
 \end{keybox}
 
 \begin{example}
 In our toy group, find $x$ with $2^x\equiv 13$: look in the table, $x=7$.
-Easy here only because there are $11$ entries to check. For $q\approx 2^{256}$ this brute force is hopeless.
+This is easy only because there are $11$ entries to check. For $q\approx 2^{256}$ the table would have more entries than
+there are atoms in the observable universe.
 \end{example}
 
+\textbf{Real sizes.} In practice $q$ has about $256$ bits. If we work inside $\ZZ_p^{*}$, the prime $p$ must be much larger
+(about $3072$ bits), because there are faster attacks on $\ZZ_p^{*}$ that depend on the size of $p$. Modern systems
+usually use an elliptic-curve group instead, where a group of $256$-bit order is enough. The protocol in these notes works
+unchanged in any group of prime order.
+
 \begin{plain}
-Exponentiation is a one-way street. Everybody can compute $g^x$; nobody can go back to $x$.
+Exponentiation is a one-way street. Everybody can compute $g^x$; nobody can go back from $g^x$ to $x$.
 This gives a \emph{public} number $h$ and a \emph{private} number $x$, like a lock and its key.
 \end{plain}
 
 \textbf{Two small facts we will use.}
 \begin{enumerate}[label=(F\arabic*),itemsep=1pt]
   \item $g^{a}\cdot g^{b}=g^{a+b}$ and $(g^{a})^{b}=g^{ab}$, with exponents added and multiplied modulo $q$.
-  \item If $k$ is chosen uniformly from $\Zq$ and $c,x\in\Zq$ are fixed, then $k+cx \bmod q$ is also uniform in $\Zq$
-        (adding a fixed number just shuffles the elements). This is the ``one-time pad'' idea of this protocol.
+  \item If $k$ is chosen uniformly at random from $\Zq$ and $c,x\in\Zq$ are fixed, then $k+cx \bmod q$ is also uniform in $\Zq$.
+        Adding a fixed number just shifts every element by the same amount, so each value is still equally likely.
+        This is the \textbf{one-time pad} idea of the protocol: $k$ is a pad that hides $cx$.
 \end{enumerate}
 
 % =====================================================================
@@ -234,9 +433,10 @@ This gives a \emph{public} number $h$ and a \emph{private} number $x$, like a lo
 
 \subsection{Setup (done once)}
 \begin{enumerate}[itemsep=1pt]
-  \item Public parameters $(p,q,g)$ as in the previous section, known to everyone.
-  \item Alice picks a secret $x\in\Zq$ (her \textbf{witness}, i.e.\ her private key).
-  \item Alice publishes $h = g^x \bmod p$ (her \textbf{public key}).
+  \item Public parameters $(p,q,g)$, known to everyone: a prime $p$, a prime $q$ dividing $p-1$, and an element $g$ of order $q$,
+        which generates the cyclic group $G=\langle g\rangle$ of order $q$.
+  \item Alice picks a random secret $x\in\Zq$, $x\neq 0$ (her \textbf{witness}, i.e.\ her private key).
+  \item Alice publishes $h = g^x \bmod p$, a member of $G$ (her \textbf{public key}).
 \end{enumerate}
 \textbf{Statement:} ``I know an $x$ such that $g^x\equiv h \mmod{p}$.''
 
@@ -263,14 +463,16 @@ This gives a \emph{public} number $h$ and a \emph{private} number $x$, like a lo
   \draw[->,thick] (0,-6.1) -- (10,-6.1);
   \node[fill=white,inner sep=2pt] at (5,-6.1) {response $s$};
 
-  \node[anchor=east,align=left] at (9.8,-6.9) {4.\ accept iff $g^{s}\equiv R\cdot h^{c}\mmod{p}$};
+  \node[anchor=east,align=left] at (9.8,-6.9) {4.\ accept if and only if $g^{s}\equiv R\cdot h^{c}\mmod{p}$};
+  \draw[decorate,decoration={brace,amplitude=5pt,mirror}] (-0.3,-8.0) -- (10.3,-8.0)
+     node[midway,below=6pt,font=\footnotesize] {transcript seen by Bob: $(R,\,c,\,s)$};
 \end{tikzpicture}
 \end{center}
 
 \begin{plain}
-Alice first locks in a random value ($R=g^k$). Bob then picks a random challenge $c$.
-Alice answers with $s=k+cx$: her random value \emph{mixed with her secret}, in proportion to $c$.
-Bob cannot see $x$ inside $s$, because the unknown random $k$ hides it, yet he can check the equation
+Alice first locks in a random value by sending $R=g^k$. Only then does Bob pick a random challenge $c$.
+Alice answers with $s=k+cx$: her random value \emph{mixed with her secret}, in an amount set by $c$.
+Bob cannot see $x$ inside $s$, because the unknown random $k$ covers it, yet he can check the answer
 \emph{in the exponent} using only public numbers.
 \end{plain}
 
@@ -278,12 +480,15 @@ Bob cannot see $x$ inside $s$, because the unknown random $k$ hides it, yet he c
 \[
    g^{s}=g^{k+cx}=g^{k}\cdot (g^{x})^{c}=R\cdot h^{c}.
 \]
+Bob never learns $k$ or $x$; he only checks that the \emph{exponents} fit together. The map $a\mapsto g^a$ turns
+the equation $s=k+cx$ between secret exponents into the equation $g^s=R\,h^c$ between public group elements.
+In practice Bob also checks that $R$ and $h$ really lie in $G$, i.e.\ that $R^{q}\equiv 1$ and $h^{q}\equiv 1 \mmod{p}$.
 
-\textbf{Very important:} one run is enough! The challenge $c$ is a number in $\Zq$, with $q$ possible values,
-so a cheater who must guess it has only a $1/q$ chance. (Compare the cave story, where the challenge had only
-two values and needed many repetitions.)
+\textbf{One run is enough.} The challenge $c$ is a number in $\Zq$, so it has $q$ possible values,
+and a cheater who must guess it has only a $1/q$ chance. Compare the cave, where the challenge had only
+two values and many repetitions were needed.
 
-\subsection{Worked example (do this on the board)}
+\subsection{Worked example}\label{sec:worked}
 
 Use $p=23$, $q=11$, $g=2$. Alice's secret is $x=7$, so $h=2^7=128\equiv 13 \pmod{23}$.
 Public: $(p,q,g,h)=(23,11,2,13)$.
@@ -291,18 +496,24 @@ Public: $(p,q,g,h)=(23,11,2,13)$.
 \textbf{Run 1.} Alice picks $k=4$ and sends $R=2^4=16$. Bob sends $c=5$.
 \begin{itemize}[itemsep=1pt]
   \item Alice: $s=k+cx=4+5\cdot 7=39\equiv 6 \pmod{11}$.
-  \item Bob: $g^s=2^6=64\equiv 18$. And $R\cdot h^{c}=16\cdot 13^{5}$. Compute $13^2=169\equiv 8$,
-        $13^4\equiv 8^2=64\equiv 18$, $13^5\equiv 18\cdot 13=234\equiv 4$. So $R h^c=16\cdot 4=64\equiv 18$. \checkmark
+  \item Bob: $g^s=2^6=64\equiv 18$. On the other side, $R\cdot h^{c}=16\cdot 13^{5}$. Compute $13^2=169\equiv 8$,
+        $13^4\equiv 8^2=64\equiv 18$, $13^5\equiv 18\cdot 13=234\equiv 4$. So $R h^c\equiv16\cdot 4=64\equiv 18$. \checkmark
 \end{itemize}
 
 \textbf{Run 2 (fresh randomness).} Alice picks $k=9$, so $R=2^9=6$. Bob sends $c=3$.
-Alice: $s=9+3\cdot 7=30\equiv 8$. Bob: $g^s=2^8=3$, and $R h^3=6\cdot 13^3=6\cdot 12=72\equiv 3$. \checkmark
+Alice: $s=9+3\cdot 7=30\equiv 8 \pmod{11}$. Bob: $g^s=2^8=3$, and $R h^3=6\cdot 13^3\equiv 6\cdot 12=72\equiv 3$. \checkmark
 
-\textbf{A cheater (Eve) who does not know $x$.} Eve can prepare for \emph{one} particular challenge in advance.
-She guesses $c=5$, picks any $s$ (say $s=3$) and sets $R=g^{s}h^{-c}$. Since $13^5\equiv 4$ and $4^{-1}\equiv 6 \pmod{23}$,
-$R=2^3\cdot 6=48\equiv 2$. If Bob really asks $c=5$, she answers $s=3$:
-$g^3=8$ and $R h^5=2\cdot 4=8$. She passes! But if Bob asks any other $c$, she cannot compute a valid $s$ without $x$.
-Eve survives only with probability $1/q$ (she must guess Bob's challenge).
+\textbf{A cheating prover who does not know $x$.} She can prepare for \emph{one} particular challenge in advance
+by working backwards. She guesses $c=5$, picks any $s$ (say $s=3$), and sets $R=g^{s}h^{-c}$.
+Since $13^5\equiv 4$ and $4^{-1}\equiv 6 \pmod{23}$, she gets $R=2^3\cdot 6=48\equiv 2$. If Bob really asks $c=5$, she answers $s=3$:
+$g^3=8$ and $R h^5=2\cdot 4=8$. She passes! But if Bob asks any other $c$, she would need a new $s$ satisfying
+$g^{s}=R\,h^{c}$, and finding it requires $x$. She survives only with probability $1/q$, the chance of guessing Bob's challenge.
+
+\begin{insight}
+Notice the trick the cheater used: she chose the \emph{answer} first and computed the \emph{commitment} from it.
+Working backwards like this is always possible, but only if you know the challenge before you commit.
+The whole security of the protocol rests on one thing: \textbf{$R$ is sent before $c$ is known.}
+\end{insight}
 
 \begin{keybox}{Take-away}
 In real use $q\approx 2^{256}$, so a cheater's chance of passing is about $2^{-256}$ in a \emph{single} run.
@@ -313,8 +524,8 @@ In real use $q\approx 2^{256}$, so a cheater's chance of passing is about $2^{-2
 \textbf{What she proves.} The public key $h=g^x$ is Alice's identity, like a username.
 She proves: \emph{``I know the secret key $x$ that belongs to this $h$.''} Only the real owner can do this,
 so it works as authentication. The trivial proof would be to hand over $x$, but then Bob (or anyone
-watching) could impersonate her forever. We want the proof to leave Bob exactly as unable to impersonate her
-as before.
+listening) could impersonate her forever. We want the proof to leave Bob exactly as unable to impersonate her
+as he was before.
 
 \textbf{What she hides.} Two different secrets appear in the protocol, and they play different roles:
 \begin{center}
@@ -322,8 +533,8 @@ as before.
 \toprule
  & \textbf{Lifetime} & \textbf{Role}\\
 \midrule
-$x$ & long-term, same in every run & the real secret Alice is proving she knows\\
-$k$ & one run only, fresh each time, then discarded & a random \emph{mask}; not the secret, but it protects $x$\\
+$x$ & long-term, the same in every run & the real secret Alice is proving she knows\\
+$k$ & one run only, fresh each time, then discarded & a random \emph{mask}; not the secret itself, but it protects $x$\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -331,22 +542,45 @@ Bob sees $R=g^k$, $c$ and $s=k+cx$, but never $x$ or $k$.
 
 \textbf{Why Bob cannot recover $x$.}
 \begin{itemize}[itemsep=1pt]
-  \item From $s=k+cx$ he has one equation with \emph{two} unknowns, $k$ and $x$.
-  \item The only link to $k$ is $R=g^k$, and extracting $k$ from $R$ is the discrete logarithm problem.
-  \item Guessing $x$ and testing it against $h$ is something he could do without Alice anyway.
+  \item The equation $s=k+cx$ is one equation with \emph{two} unknowns, $k$ and $x$. For every possible value of $x$
+        there is a value of $k$ that fits, so $s$ alone rules nothing out.
+  \item The only link to $k$ is $R=g^k$, and getting $k$ from $R$ is again a discrete logarithm problem.
+  \item Guessing $x$ and testing it against $h$ is something Bob could do without Alice anyway.
 \end{itemize}
-In the language of the proof: $x$ is hidden \emph{computationally} (by the DLP), not by missing information.
-Together, $R$ and $s$ do pin down $x$ mathematically; finding it costs a discrete logarithm. The simulator
-argument below makes this precise: Bob can produce transcripts that look identical without $x$, so seeing a real one cannot help him.
 
-\textbf{Why a replay fails.} If Bob records $(R,c,s)$ and later tries to pass as Alice, the new verifier will send a
-\emph{different} challenge $c'$, and Bob would need a matching $s'=k+c'x$, which he cannot compute.
+\begin{insight}
+Strictly speaking, $x$ was never hidden ``in the information sense'': the public key $h=g^x$ already determines $x$
+completely, since there is only one possible $x$. What protects $x$ is that \emph{finding} it is too much work (the DLP).
+So the right question is not ``does the transcript determine $x$?'' but ``does the transcript make finding $x$
+any \emph{easier}?''. The simulator in Section~\ref{sec:zk} answers this: Bob can produce identical-looking transcripts
+without $x$, so a real one cannot give him any help.
+\end{insight}
 
-\textbf{Why $k$ must be new every time.} $k$ is the mask. Using it twice gives Bob two equations $s=k+cx$ and $s'=k+c'x$
-with only two unknowns, and he solves for $x$ (see the pitfalls and the soundness proof).
+\textbf{Why a replay fails.} If Bob records $(R,c,s)$ and later tries to pass as Alice in front of someone else, the new
+verifier will send a \emph{different} challenge $c'$, and Bob would need a matching $s'=k+c'x$, which he cannot compute.
+
+\textbf{Why $k$ must be new every time.} $k$ is the mask. If it is used twice, Bob gets two equations $s=k+cx$ and $s'=k+c'x$
+in the same two unknowns, and he can solve for $x$ (see Section~\ref{sec:soundness} and the pitfalls).
+
+\subsection{Dictionary: from the cave to the protocol}
+\begin{center}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{5.2cm}@{}}
+\toprule
+\textbf{Cave story} & \textbf{Schnorr protocol} & \textbf{Role}\\
+\midrule
+the magic word & the secret key $x$ & the witness\\
+Peggy walks in along a hidden path & $R=g^{k}$ (commitment) & locks in a hidden random choice\\
+Victor shouts a side & challenge $c$ & unpredictable, chosen after the commitment\\
+Peggy comes out of that side & response $s=k+cx$ & answerable every time only with the secret\\
+able to exit either side from one path $\Rightarrow$ knows the word & two answers for one $R$ $\Rightarrow$ $x$ & special soundness\\
+Victor's fake video & pick $c,s$ first, then $R=g^sh^{-c}$ & the simulator\\
+2 possible challenges, many rounds & $q$ possible challenges, one run & cheater survives $1/2$ per round vs.\ $1/q$\\
+\bottomrule
+\end{tabular}
+\end{center}
 
 % =====================================================================
-\section{Why It Works}
+\section{Why It Works}\label{sec:why}
 % =====================================================================
 
 \subsection{Completeness (honest Alice always passes)}
@@ -354,37 +588,65 @@ with only two unknowns, and he solves for $x$ (see the pitfalls and the soundnes
 If Alice follows the protocol, Bob accepts with probability $1$.
 \end{claim}
 \begin{proof}
-$g^{s}=g^{k+cx}=g^{k}(g^{x})^{c}=R\,h^{c}$. \qedhere
+$g^{s}=g^{k+cx}=g^{k}(g^{x})^{c}=R\,h^{c}$, using (F1). Note that reducing $s$ modulo $q$ does no harm, because $g^q=1$. \qedhere
 \end{proof}
 
-\subsection{Soundness (a cheater is caught)}
+\subsection{Soundness (a cheater is caught)}\label{sec:soundness}
 
-The argument is the heart of ``proof of \emph{knowledge}''.
+This argument is the heart of the phrase ``proof of \emph{knowledge}''.
 
 \begin{claim}[Special soundness]
 Suppose someone can answer \emph{two different} challenges $c\ne c'$ for the same commitment $R$, i.e.\ they have
 $s$ and $s'$ with $g^{s}=R h^{c}$ and $g^{s'}=R h^{c'}$. Then they can compute $x$.
 \end{claim}
 \begin{proof}
-Divide the two equations: $g^{s-s'}=h^{c-c'}$. Since $h=g^x$, this says $s-s'\equiv x(c-c')\mmod{q}$.
-As $q$ is prime and $c\neq c'$, the number $c-c'$ is invertible modulo $q$, so
+Divide the two equations; $R$ cancels: $g^{s-s'}=h^{c-c'}$. Since $h=g^x$, this says $g^{s-s'}=g^{x(c-c')}$, so
+$s-s'\equiv x(c-c')\mmod{q}$.
+As $q$ is prime and $c\neq c'$, the number $c-c'$ has an inverse modulo $q$, so
 \[
    x \equiv \frac{s-s'}{c-c'} \mmod{q}.\qedhere
 \]
 \end{proof}
 
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[>=Stealth,font=\small,
+    box/.style={draw,rounded corners=2pt,inner sep=4pt,fill=#1},box/.default=white]
+  \node[box=blue!8] (R) at (0,0) {one commitment $R$};
+  \node[box] (c1) at (3.8,0.9) {challenge $c$};
+  \node[box] (c2) at (3.8,-0.9) {challenge $c'$};
+  \node[box] (s1) at (7,0.9) {answer $s$};
+  \node[box] (s2) at (7,-0.9) {answer $s'$};
+  \node[box=green!10,align=center] (x) at (10.6,0) {$x=\dfrac{s-s'}{c-c'}$\\[2pt]\footnotesize secret recovered};
+  \draw[->,thick] (R) -- (c1); \draw[->,thick] (R) -- (c2);
+  \draw[->,thick] (c1) -- (s1); \draw[->,thick] (c2) -- (s2);
+  \draw[->,thick] (s1) -- (x); \draw[->,thick] (s2) -- (x);
+\end{tikzpicture}
+\caption{Special soundness. Anyone who can answer two different challenges for the \emph{same} commitment can compute
+the secret. So a prover who can answer more than one challenge must, in effect, know $x$.}
+\label{fig:fork}
+\end{figure}
+
 \begin{example}
 Alice (with $x=7$, $k=4$, $R=16$) answers $c=5$ with $s=6$, and $c'=2$ with $s'=4+14=18\equiv 7$.
-An observer computes $x=\dfrac{6-7}{5-2}=\dfrac{-1}{3}\equiv -4\equiv 7 \pmod{11}$, using $3^{-1}\equiv 4$.
+An observer computes $x=\dfrac{6-7}{5-2}=\dfrac{-1}{3}\equiv -4\equiv 7 \pmod{11}$, using $3^{-1}\equiv 4$ (because $3\cdot 4=12\equiv 1$).
 \end{example}
 
 \begin{plain}
 Being able to answer \emph{two} different questions about the same commitment is the same as possessing the secret.
-So someone who answers (almost) every possible question must know $x$. A prover who does not know $x$
-can be ready for at most one question, so she fails with probability at least $1-1/q$.
+So a prover who does \emph{not} know $x$ can be ready for at most one question for each commitment she sends,
+and she fails with probability at least $1-1/q$.
 \end{plain}
 
-\subsection{Zero-knowledge (Bob learns nothing)}
+\begin{insight}
+Why is this called a proof of \emph{knowledge} and not just a proof that a statement is true?
+The statement ``$h$ has a discrete logarithm'' is \emph{always} true in a cyclic group, so proving it would mean nothing.
+What the protocol proves is that the prover \emph{knows} $x$, in this precise sense: if she can convincingly answer
+random challenges, then by running her twice on the same $R$ with two different challenges (Figure~\ref{fig:fork}),
+one could pull $x$ out of her. The secret is ``inside'' any prover who succeeds.
+\end{insight}
+
+\subsection{Zero-knowledge (Bob learns nothing)}\label{sec:zk}
 
 What does Bob see? One transcript $(R,c,s)$. We show that Bob could have
 generated such a transcript \emph{by himself}, without Alice and without $x$.
@@ -397,9 +659,9 @@ generated such a transcript \emph{by himself}, without Alice and without $x$.
 \end{enumerate}
 \end{keybox}
 
-\textbf{The fake transcript passes Bob's check:} $R\,h^{c}=g^{s}$ by construction.
+\textbf{The fake transcript passes Bob's check:} $R\,h^{c}=g^{s}h^{-c}h^{c}=g^{s}$, by construction.
 
-\textbf{It looks exactly like the real one.} Compare the two ways of producing $(R,c,s)$:
+\textbf{It looks exactly like a real one.} Compare the two ways of producing $(R,c,s)$:
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -411,69 +673,121 @@ $R$ & $g^{k}=g^{s-cx}=g^{s}h^{-c}$ & $g^{s}h^{-c}$\\
 \bottomrule
 \end{tabular}
 \end{center}
-In both cases $c$ and $s$ are uniform and $R$ is determined from them by the same formula, so
-the two distributions are \emph{identical}.
+In both cases $c$ and $s$ are independent and uniform, and $R$ is computed from them by the same formula, so
+the two distributions are \emph{identical}, not merely similar.
 
 \begin{plain}
 The real conversation is just ``random-looking numbers that satisfy a checkable equation''.
-Anyone can write down such numbers without knowing $x$. Therefore watching a transcript cannot
+Anyone can write such numbers down without knowing $x$. So a transcript cannot
 help Bob find $x$: whatever he could do with it, he could do with a transcript he made up himself.
-The random $k$ masks $x$ inside $s=k+cx$, so $s$ alone is just a uniformly random number.
+The random $k$ masks $x$ inside $s=k+cx$, so $s$ on its own is just a uniformly random number.
 \end{plain}
 
-\begin{warnbox}{A subtlety (cheating verifiers)}
-The simulator picks $c$ itself, which models an \emph{honest} verifier who chooses $c$ at random.
-So the proof above shows that Schnorr's protocol is \textbf{honest-verifier zero-knowledge}. A cheating verifier
-could try to pick $c$ cleverly after seeing $R$. This is why, in practice, we use the protocol with a challenge that
-is genuinely random, and, as the next section shows, we usually take the challenge from a hash function.
+\subsection{The big picture: the order of the messages is everything}
+
+The simulator is the cheating prover's trick from Section~\ref{sec:worked} again: pick the answer first, then compute the
+commitment. Why is it harmless when Bob does it but useless to a cheating Alice? Because of \emph{time}.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[>=Stealth,font=\small,
+   st/.style={draw,rounded corners=2pt,minimum width=2.6cm,minimum height=0.7cm,fill=#1},st/.default=white]
+  \node[anchor=east,font=\small\bfseries] at (-0.4,0) {Real run};
+  \node[st=blue!8] (a1) at (1.3,0) {$R=g^k$};
+  \node[st=red!8] (a2) at (5.0,0) {$c$ (from Bob)};
+  \node[st] (a3) at (8.7,0) {$s=k+cx$};
+  \draw[->,thick] (a1) -- (a2); \draw[->,thick] (a2) -- (a3);
+
+  \node[anchor=east,font=\small\bfseries] at (-0.4,-1.3) {Simulator};
+  \node[st=red!8] (b1) at (1.3,-1.3) {$c$ (chosen)};
+  \node[st] (b2) at (5.0,-1.3) {$s$ (chosen)};
+  \node[st=blue!8] (b3) at (8.7,-1.3) {$R=g^sh^{-c}$};
+  \draw[->,thick] (b1) -- (b2); \draw[->,thick] (b2) -- (b3);
+
+  \draw[->,gray] (0,-2.1) -- (10.2,-2.1) node[right] {time};
+\end{tikzpicture}
+\caption{Real and simulated transcripts contain the same kind of numbers; only the order in which they are produced differs.
+The real prover must fix $R$ before she sees $c$. The simulator picks $c$ first and builds $R$ afterwards.}
+\label{fig:order}
+\end{figure}
+
+\begin{insight}
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Soundness} depends on the order: Alice must commit to $R$ \emph{before} she sees $c$.
+  \item \textbf{Zero-knowledge} uses the opposite order: the simulator chooses $c$ \emph{before} $R$.
+  \item A finished transcript does not show in which order it was produced. Only someone who was present,
+        and who chose $c$ himself after receiving $R$, knows that $R$ really came first. That is why the
+        transcript convinces Bob but no one else.
+\end{itemize}
+Keep this picture in mind: the Fiat--Shamir step in Section~\ref{sec:fs} is a way to make
+``$R$ came first'' visible to everyone.
+\end{insight}
+
+\begin{warnbox}{A subtlety: cheating verifiers}
+The simulator picks $c$ at random on its own, which models an \emph{honest} verifier who chooses $c$ at random.
+So what we have proved is that Schnorr's protocol is \textbf{honest-verifier zero-knowledge}.
+A cheating Bob might choose $c$ in some clever way that depends on $R$ (for example, $c$ computed from $R$ by a formula).
+Then the simple simulator above no longer applies, because it cannot know $R$ before choosing $c$.
+No attack that extracts anything useful about $x$ this way is known, but the simple proof above does not cover this case.
+The next section shows a clean way out: let a hash function choose the challenge, so that no person chooses it at all.
 \end{warnbox}
 
 \subsection{Pitfalls: why every detail matters}
 \begin{itemize}[itemsep=2pt]
   \item \textbf{Never reuse $k$.} If Alice answers two different challenges with the same $k$,
         Bob gets $s,s'$ for $c,c'$ and computes $x=(s-s')/(c-c')$, exactly as in the soundness proof.
-        The secret is gone. (Reusing the random value in a signature scheme has broken real systems.)
+        The secret is gone. This mistake has broken real systems: in 2010 the code-signing key of a
+        well-known games console was recovered because the same random value was used in every signature.
+  \item \textbf{$k$ must be truly random and secret.} If Bob can guess $k$, he gets $x=(s-k)/c$ from a single run.
+        Even a $k$ that is only \emph{slightly} predictable (for example, its first few bits are always zero) leaks information,
+        and with enough runs the secret can be recovered.
   \item \textbf{Alice must commit before she sees $c$.} If she could choose $R$ after the challenge,
-        she would simply cheat as Eve did above. This is exactly why the order of messages matters.
-  \item \textbf{$k$ must be truly random and secret.} A predictable $k$ reveals $x=(s-k)/c$.
+        she could cheat exactly as the cheating prover did above.
   \item \textbf{Bob's challenge must be unpredictable.} If Alice can guess $c$ in advance, she can
-        prepare an answer without $x$.
+        prepare an answer without knowing $x$.
   \item \textbf{A live proof cannot be shown to a third person.} Bob could have simulated the transcript himself,
-        so the recording proves nothing to Carol. That is what ``zero-knowledge'' costs. The next section fixes this.
+        so the recording proves nothing to Carol. This is the price of zero-knowledge. The next section shows how to
+        obtain a proof that \emph{does} convince everyone.
 \end{itemize}
 
 % =====================================================================
-\section{From Proof to Signature: Replacing Bob by a Hash}
+\section{From Proof to Signature: Replacing Bob by a Hash}\label{sec:fs}
 % =====================================================================
 
-You have already seen digital signatures built from this idea. Here is the connection,
-step by step, using the same numbers $p=23$, $q=11$, $g=2$, $x=7$, $h=13$.
+This section shows, step by step, how the same protocol becomes a digital signature. We keep the same numbers:
+$p=23$, $q=11$, $g=2$, $x=7$, $h=13$.
 
 \subsection{What was Bob's job, really?}
-Look back at the protocol. Bob does \emph{nothing} secret and \emph{no} computation except
+Look back at the protocol. Bob holds no secret and does no computation except
 the final check. His only real contribution is the challenge $c$, and what matters about it is:
 \begin{enumerate}[label=(\roman*),itemsep=1pt]
   \item $c$ is \textbf{unpredictable} to Alice, and
   \item $c$ is chosen \textbf{after} Alice has committed to $R$.
 \end{enumerate}
-These two properties are exactly what stopped Eve: she had to prepare her commitment $R$
-for one challenge in advance, and Bob's random challenge then caught her.
+These two properties are exactly what stopped the cheating prover: she had to fix $R$
+while guessing one challenge, and Bob's random challenge then caught her.
 
 \begin{keybox}{The key idea (Fiat and Shamir, 1986)}
-Do we need a \emph{person} to supply unpredictable, after-the-commitment challenges?
-No: a \textbf{hash function} $H$ can do it. Let Alice compute the challenge herself as
+Do we need a \emph{person} to supply an unpredictable challenge after the commitment?
+No: a \textbf{hash function} $H$ can do it. Alice computes the challenge herself as
 \[
-   c \;=\; H(R,\; m),
+   c \;=\; H(R,\; m) \bmod q,
 \]
-where $R$ is her commitment and $m$ is a message (reduced to a number modulo $q$).
+where $R$ is her commitment and $m$ is the message to be signed.
 \end{keybox}
 
 \begin{plain}
 A good hash function is a ``digital coin-flipper'' that nobody can steer. Alice cannot know
-$H(R,m)$ before she has fixed $R$, and she cannot pick an $R$ that produces a hash she likes
+$H(R,m)$ before she has fixed $R$, and she cannot find an $R$ that gives a hash she likes
 without trying astronomically many values. So the hash is unpredictable and comes \emph{after}
-$R$: the two properties Bob provided.
+$R$: the two properties that Bob provided.
 \end{plain}
+
+\begin{insight}
+Recall Figure~\ref{fig:order}. Because $c$ is computed \emph{from} $R$, the value $R$ must have existed before $c$.
+The order ``commit first, challenge second'' is now built into the numbers themselves, and anyone can check it by
+recomputing the hash. With a live Bob, only Bob could vouch for the order; with a hash, the mathematics vouches for it.
+\end{insight}
 
 \subsection{Same protocol, two versions}
 
@@ -512,7 +826,7 @@ $R$: the two properties Bob provided.
 \midrule
 Who provides $c$? & Bob, at random & Alice, as $H(R,m)$\\
 Messages exchanged & three (commit, challenge, respond) & one: $(m,R,s)$\\
-Who can check? & only Bob, live & anyone with $(p,q,g,h)$, any time\\
+Who can check? & only Bob, live & anyone with $(p,q,g,h)$, at any time\\
 Secret $x$ revealed? & no & no\\
 What does it prove? & Alice knows $x$ & Alice knows $x$ \textbf{and endorsed $m$}\\
 \bottomrule
@@ -521,9 +835,28 @@ What does it prove? & Alice knows $x$ & Alice knows $x$ \textbf{and endorsed $m$
 
 \subsection{Why put the message $m$ inside the hash?}
 Because the challenge $c$ now depends on $m$, the response $s$ is valid only for that
-particular message. Change one letter of $m$, and $H(R,m)$ gives a completely different
+particular message. Change one letter of $m$ and $H(R,m)$ gives a completely different
 challenge, so the old $s$ no longer passes. The proof of knowledge of $x$ has become
 a signature \emph{on $m$}.
+
+\subsection{Why must $R$ be inside the hash too?}
+Suppose we used $c=H(m)$ instead. Then a forger could compute the challenge \emph{before} choosing $R$, which is
+exactly the cheating prover's situation when she knows $c$ in advance. She picks any $s$, sets $R=g^{s}h^{-c}$,
+and has a valid signature on $m$ without knowing $x$. Putting $R$ into the hash is what forces the order
+``$R$ first, then $c$''. Both inputs matter:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Challenge} & \textbf{What goes wrong} & \textbf{Missing property}\\
+\midrule
+$c=H(m)$ & forger knows $c$ before choosing $R$ & $c$ after the commitment\\
+$c=H(R)$ & one valid $(R,s)$ works for every message & binding to the message\\
+$c=H(R,m)$ & secure (under the assumptions below) & ---\\
+\bottomrule
+\end{tabular}
+\end{center}
+(In practice the public key $h$ is often also put into the hash, $c=H(R,h,m)$, so that a signature is tied to one
+particular signer as well.)
 
 \subsection{Signing and verifying as algorithms}
 
@@ -536,15 +869,15 @@ a signature \emph{on $m$}.
   \item Compute $s=k+cx \bmod q$.
   \item Output the signature $\sigma=(R,s)$.
 \end{enumerate}
-\textbf{Verify$(m,\sigma)$:} recompute $c=H(R,m) \bmod q$ and accept iff $g^{s}\equiv R\,h^{c}\pmod p$.
+\textbf{Verify$(m,\sigma)$:} recompute $c=H(R,m) \bmod q$ and accept if and only if $g^{s}\equiv R\,h^{c}\pmod p$.
 \end{keybox}
 
 \begin{plain}
-Signing is one run of the proof where Alice plays \emph{both} roles: she is the prover, and the hash plays the verifier.
+Signing is one run of the proof in which Alice plays \emph{both} roles: she is the prover, and the hash plays the verifier.
 \end{plain}
 
 \subsection{Worked example (toy numbers)}
-We keep $p=23$, $q=11$, $g=2$, $x=7$, $h=13$. (For readability we simply \emph{pretend} what the hash outputs.)
+We keep $p=23$, $q=11$, $g=2$, $x=7$, $h=13$. To keep the arithmetic readable we simply \emph{assume} what the hash outputs.
 
 \textbf{Signing.} Alice picks $k=4$ and computes $R=16$. Suppose $H(16,m)\bmod 11 = 5$, so $c=5$. Then
 $s=4+5\cdot 7=39\equiv 6$. Signature: $\sigma=(16,6)$.
@@ -552,44 +885,54 @@ $s=4+5\cdot 7=39\equiv 6$. Signature: $\sigma=(16,6)$.
 \textbf{Verifying.} Anyone recomputes $c=H(16,m)=5$ and checks $g^{s}=2^{6}=18$ against
 $R\,h^{c}=16\cdot 13^{5}\equiv 16\cdot 4=64\equiv 18$. \checkmark\; (These are the numbers of Run~1 earlier.)
 
-\textbf{Tampering.} If the same $\sigma=(16,6)$ is presented for a different message $m'$, the hash gives
-a different challenge, say $c'=9$. Now $R\,h^{9}=16\cdot 13^{9}\equiv 16\cdot 3=48\equiv 2$
-but $g^{s}=18$. Since $18\ne 2$, the signature is rejected.
+\textbf{Tampering.} If the same $\sigma=(16,6)$ is presented with a different message $m'$, the hash gives
+a different challenge, say $c'=9$. Now $13^{9}=13^{5}\cdot 13^{4}\equiv 4\cdot 18=72\equiv 3$, so
+$R\,h^{9}\equiv 16\cdot 3=48\equiv 2$, but $g^{s}=18$. Since $18\ne 2$, the signature is rejected.
 
-\subsection{Why can Eve not forge a signature?}
-Eve wants a valid $(R,s)$ for a message $m$ without knowing $x$. In the interactive proof
-she could prepare for one challenge. Here she has no Bob to wait for, so she tries:
+\subsection{Why can a forger not succeed?}
+A forger wants a valid $(R,s)$ for a message $m$ without knowing $x$. In the interactive proof
+a cheating prover could prepare for one challenge. Here there is no Bob to wait for, so the forger tries:
 \begin{enumerate}[itemsep=1pt]
   \item Guess a challenge $c$, pick random $s$, and build $R=g^{s}h^{-c}$ (the simulator trick).
-  \item Compute $H(R,m)$. It matches her guess only with probability $1/q$.
-  \item Otherwise start over.
+  \item Compute $H(R,m)$. It equals the guess only with probability $1/q$.
+  \item If not, start over.
 \end{enumerate}
-On average she needs about $q$ hash evaluations. With $q\approx 2^{256}$ this is infeasible.
-So hashing does not remove Bob's protection; it moves it into the \emph{work} a forger must do.
+On average the forger needs about $q$ hash evaluations. With $q\approx 2^{256}$ this is far beyond any computer.
+So hashing does not remove Bob's protection; it turns it into an enormous amount of \emph{work} that the forger would have to do.
 
 \begin{plain}
-Interactive version: ``Eve survives only if she guesses Bob's challenge.''\\
-Signature version: ``Eve survives only if she \emph{brute-forces} a hash that matches her guess.''
-Same $1/q$, different reason.
+Interactive version: ``A cheating prover survives only if she guesses Bob's challenge.''\\
+Signature version: ``A forger succeeds only if she \emph{brute-forces} a hash that matches her guess.''\\
+Same $1/q$ per attempt, different reason. The difference: Bob allows one attempt, while the hash allows as many as
+the forger can afford. That is why $q$ must be large enough that even $2^{80}$ or more attempts are hopeless.
 \end{plain}
 
 \subsection{What happened to zero-knowledge?}
-The simulator from Section~5 picked $c$ itself and \emph{then} built $R$. For a signature this is exactly
-forbidden: $c$ must equal $H(R,m)$, which is fixed only after $R$ is known. A simulator can
-produce a valid-looking transcript only if it is allowed to \emph{control the hash} (choose its output).
-A real forger cannot do that. This is why a signature, unlike a live proof, \textbf{convinces third parties}:
-anyone can show $(m,\sigma)$ to Carol, and she can verify it herself.
+The simulator from Section~\ref{sec:zk} picked $c$ first and \emph{then} built $R$. For a signature this order is
+impossible: $c$ must equal $H(R,m)$, which is fixed only once $R$ is known. A simulator could produce a valid-looking
+signature only if it were allowed to \emph{decide what the hash outputs}. A real forger cannot do that.
+
+\begin{insight}
+This explains why signatures both \emph{protect $x$} and \emph{convince everyone}:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item In the security proof we imagine a simulator that \emph{does} control the hash. It produces signatures without $x$,
+        so seeing many signatures teaches nothing about $x$.
+  \item In the real world nobody controls the hash, so nobody can produce a signature without $x$.
+        That is why Carol, who saw nothing live, can check $(m,\sigma)$ herself and be convinced.
+\end{itemize}
+\end{insight}
 
 \begin{keybox}{Take-aways}
 \begin{itemize}[leftmargin=*,itemsep=1pt]
-  \item Bob's role was only: unpredictable challenge, chosen after the commitment.
-  \item $c=H(R,m)$ gives both properties, so Bob is no longer needed.
-  \item Putting $m$ in the hash binds the proof to the message, turning identification into a \textbf{signature}.
-  \item Security rests on (1) hardness of the discrete logarithm and (2) the hash behaving like a random function
-        (the ``random-oracle'' assumption).
-  \item Never reuse $k$ across two signatures: the same secret leak as before.
-  \item The same idea works with the square-root proof of Fiat and Shamir, but that one needs many one-bit
-        challenges and gives long signatures; Schnorr's one large challenge gives short ones.
+  \item Bob's only role was to provide an unpredictable challenge, chosen after the commitment.
+  \item $c=H(R,m)$ provides both properties, so Bob is no longer needed.
+  \item Putting $m$ into the hash binds the proof to the message, turning identification into a \textbf{signature}.
+        Putting $R$ into the hash keeps the order ``commit first''.
+  \item Security rests on (1) the hardness of the discrete logarithm and (2) the hash behaving like a truly random function
+        (the \textbf{random-oracle} assumption).
+  \item Never reuse $k$ across two signatures: it leaks the secret, as before.
+  \item The same idea works with the square-root proof of Fiat and Shamir, but that proof uses one-bit
+        challenges and needs many repetitions, giving long signatures. Schnorr's single large challenge gives short ones.
 \end{itemize}
 \end{keybox}
 
@@ -597,9 +940,9 @@ anyone can show $(m,\sigma)$ to Carol, and she can verify it herself.
 \section{Why Not Just Use RSA? Hiding a Key Is Not Enough}
 % =====================================================================
 
-An obvious question: in RSA, Alice also keeps a private key $d$ secret and publishes only $(n,e)$.
-Why is her private key not already ``zero-knowledge''? The answer is that \textbf{zero-knowledge is a property of a
-protocol, not of a key pair}. Hiding the key is necessary but it is not enough: what matters is what Alice
+A natural question: in RSA, Alice also keeps a private key $d$ secret and publishes only $(n,e)$.
+Why is that not already ``zero-knowledge''? The answer is that \textbf{zero-knowledge is a property of a
+protocol, not of a key pair}. Hiding the key is necessary but not enough. What matters is what Alice
 \emph{reveals each time she uses it}.
 
 \subsection{A natural RSA proof of knowledge}
@@ -609,27 +952,27 @@ Alice proves she knows $d$ by decrypting something:
   \item Alice returns $M = C^{d} \bmod n$.
   \item Bob checks that the returned value equals his $M$.
 \end{enumerate}
-This is complete, and sound (nobody without $d$ can decrypt). Bob never sees $d$, just as he never sees $x$ in Schnorr.
-Yet something is wrong.
+This is complete, and it is sound (assuming nobody can decrypt without $d$). Bob never sees $d$, just as he never sees
+$x$ in Schnorr. Yet something is wrong.
 
 \subsection{What goes wrong}
 Alice's answer is the raw private-key operation applied to \textbf{whatever Bob sends}. There is no commitment and no
 one-time mask. So a cheating Bob need not send a random ciphertext.
 
-\begin{example}[Bob abuses Alice as a decryption oracle]
-Let $n=77$, $e=7$, $d=43$ (since $7\cdot 43=301\equiv 1 \bmod 60$). Alice's public key is $(77,7)$.
-Suppose Mallory has intercepted a ciphertext $C=31$ that someone sent to Alice. Mallory runs the ``proof'' and sends
-$C=31$ as his ``challenge''. Alice dutifully returns $31^{43}\bmod 77 = 3$. Mallory has just learned that the
-secret message was $3$, and Alice thought she was only proving her identity.
+\begin{example}[Bob uses Alice as a decryption service]
+Let $n=77=7\cdot 11$, so $\varphi(n)=60$; take $e=7$ and $d=43$ (since $7\cdot 43=301\equiv 1 \bmod 60$). Alice's public key is $(77,7)$.
+Suppose a cheating Bob has intercepted a ciphertext $C=31$ that someone sent to Alice. He runs the ``proof'' and sends
+$C=31$ as his ``challenge''. Alice dutifully returns $31^{43}\bmod 77 = 3$. Bob has just learned that the
+secret message was $3$, while Alice thought she was only proving her identity.
 \end{example}
 
-The same happens with signing: if Alice's response is a signature on Bob's input, Bob gets
+The same happens with signing: if Alice's response is a signature on Bob's input, Bob obtains
 her signature on a value of his choice (and, by a blinding trick, even on a message she would refuse to sign).
 
 \begin{keybox}{The real difference}
 \begin{itemize}[leftmargin=*,itemsep=1pt]
-  \item \textbf{RSA response:} $C^{d}$, a direct output of the private key on \emph{Bob's} input. It is valuable
-        outside the protocol (a decryption, a signature). Bob controls the input.
+  \item \textbf{RSA response:} $C^{d}$, the private key applied directly to \emph{Bob's} input. It is valuable
+        outside the protocol (as a decryption or a signature). Bob controls the input.
   \item \textbf{Schnorr response:} $s=k+cx$, where $k$ is fresh and secret. On its own $s$ is a uniformly random
         number, useful for nothing except the single check $g^s=Rh^c$. Alice controls the randomness.
 \end{itemize}
@@ -637,11 +980,11 @@ her signature on a value of his choice (and, by a blinding trick, even on a mess
 
 \begin{plain}
 In RSA, every run hands Bob a fresh piece of Alice's private-key power. In Schnorr, every run hands Bob something
-he could have made himself. The commit--challenge--respond structure with a fresh random mask is what makes the difference.
+he could have made himself. The commit--challenge--respond structure with a fresh random mask makes the difference.
 \end{plain}
 
-\begin{warnbox}{Careful: honest and malicious verifiers}
-If Bob sends a truly random $C=M^{e}$, the RSA transcript \emph{can} be simulated (pick $M$ first, then set $C=M^e$).
+\begin{warnbox}{Honest and cheating verifiers}
+If Bob sends a truly random $C=M^{e}$, the RSA transcript \emph{can} be simulated: pick $M$ first, then set $C=M^e$.
 So the problem is not an honest Bob; it is a cheating Bob who chooses $C$ on purpose.
 Zero-knowledge is meant to protect Alice even then, and the plain RSA proof does not.
 \end{warnbox}
@@ -654,34 +997,36 @@ Zero-knowledge is meant to protect Alice even then, and the plain RSA proof does
 Secret hidden from Bob? & yes ($d$) & yes ($x$)\\
 Alice's random mask? & none & fresh $k$ each run\\
 Who controls what Alice computes on? & Bob (his $C$) & Alice ($R=g^k$)\\
-Response useful elsewhere? & yes (decryption or signature) & no (looks random)\\
-Safe against a cheating Bob? & no & yes for the honest-verifier case; fixed by the hash in the signature form\\
+Response useful elsewhere? & yes (a decryption or a signature) & no (looks random)\\
+Safe against a cheating Bob? & no: he can read Alice's ciphertexts & no known attack; proven zero-knowledge for an honest Bob, and in the
+signature form nobody chooses $c$\\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \subsection{It is not RSA versus discrete log}
 RSA-based zero-knowledge proofs exist, and they have exactly the same shape as Schnorr. In the
-\textbf{Guillou--Quisquater} protocol, Alice's public key is $(n,e,h)$ and her secret is an $e$-th root $s$ of $h$
-(she can compute it because she knows $d$: $s=h^{d}$).
+\textbf{Guillou--Quisquater} protocol, Alice's public key is $(n,e,h)$ and her secret is an $e$-th root $u$ of $h$,
+i.e.\ $u^{e}\equiv h \pmod n$. (Whoever knows the factorisation of $n$ can compute it, for example as $u=h^{d}$.)
 \begin{enumerate}[itemsep=1pt]
-  \item Alice picks random $r$ and sends $R=r^{e} \bmod n$.
+  \item Alice picks a random $r$ and sends $R=r^{e} \bmod n$.
   \item Bob sends a challenge $c\in\{0,\dots,e-1\}$ (with $e$ prime).
-  \item Alice sends $y=r\cdot s^{c} \bmod n$.
-  \item Bob accepts iff $y^{e}\equiv R\cdot h^{c} \pmod n$.
+  \item Alice sends $y=r\cdot u^{c} \bmod n$.
+  \item Bob accepts if and only if $y^{e}\equiv R\cdot h^{c} \pmod n$.
 \end{enumerate}
-Compare it with Schnorr: a fresh random $r$ plays the role of $k$, and the response is the secret ``mixed'' with a
-random mask. For $e=2$ and a one-bit challenge it becomes the Fiat--Shamir square-root protocol. So the lesson is
-about \emph{how the proof is organised}, not about the underlying hard problem.
+Compare with Schnorr: the fresh random $r$ plays the role of $k$, and the response is the secret ``mixed'' with a
+random mask. (Schnorr \emph{adds} exponents, $k+cx$; GQ \emph{multiplies} numbers, $r\cdot u^c$. Both have the
+form ``mask combined with secret to the power of the challenge''.) For $e=2$ and a one-bit challenge it becomes the
+Fiat--Shamir square-root protocol. So the lesson is about \emph{how the proof is organised}, not about the underlying hard problem.
 
 \begin{keybox}{Take-aways}
 \begin{itemize}[leftmargin=*,itemsep=1pt]
   \item Hiding a secret key is not the same as being zero-knowledge.
   \item The question is what every message reveals, even to a verifier who cheats.
-  \item A fresh random mask (here $k$) that Alice controls, committed before the challenge, is what turns
-        ``use the key on Bob's input'' into ``reveal nothing new''.
+  \item A fresh random mask (here $k$), chosen by Alice and committed to before the challenge, is what turns
+        ``apply the key to Bob's input'' into ``reveal nothing new''.
   \item Real RSA signatures stay safe by a different route: the message is hashed and padded before the private
-        key touches it (RSA-FDH, RSA-PSS), so Bob cannot feed Alice an arbitrary value.
+        key touches it (RSA-FDH, RSA-PSS), so nobody can make Alice apply $d$ to a value of their choosing.
 \end{itemize}
 \end{keybox}
 
@@ -694,33 +1039,46 @@ about \emph{how the proof is organised}, not about the underlying hard problem.
 \toprule
 \textbf{Property} & \textbf{Why the Schnorr protocol satisfies it}\\
 \midrule
-Completeness & $g^{k+cx}=g^k(g^x)^c=Rh^c$; honest Alice never fails.\\
+Completeness & $g^{k+cx}=g^k(g^x)^c=Rh^c$; an honest Alice never fails.\\
 Soundness & Two answers for one $R$ reveal $x=(s-s')/(c-c')$; a cheater survives with probability $1/q$.\\
-Zero-knowledge & Transcripts $(R,c,s)$ can be simulated from public values alone, with identical distribution.\\
-Signature version & Replace Bob's challenge by $c=H(R,m)$; a forger must brute-force a hash, probability $1/q$ per try.\\
+Zero-knowledge & Transcripts $(R,c,s)$ can be simulated from public values alone, with identical distribution
+(for an honest verifier).\\
+Signature version & Replace Bob's challenge by $c=H(R,m)$; a forger must brute-force a hash, success probability $1/q$ per try.\\
 \bottomrule
 \end{tabular}
 \end{center}
 
+\begin{keybox}{The whole lecture in four sentences}
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item Alice commits to a random $R=g^k$, Bob challenges with $c$, Alice answers $s=k+cx$.
+  \item Answering two challenges for one commitment reveals $x$, so only someone who knows $x$ can answer reliably (soundness).
+  \item Anyone can make valid transcripts by choosing $c$ and $s$ first, so a transcript reveals nothing (zero-knowledge).
+  \item Computing $c$ as $H(R,m)$ forces ``$R$ before $c$'' for everyone to see, which turns the proof into a signature on $m$.
+\end{enumerate}
+\end{keybox}
+
 \subsection*{Exercises}
+All exercises use the toy group $p=23$, $q=11$, $g=2$ of Example~\ref{ex:toy} unless stated otherwise.
 \begin{enumerate}[itemsep=3pt]
-  \item In the group $p=23$, $q=11$, $g=2$, let Alice's secret be $x=3$. Compute $h$. Run the protocol with
+  \item Let Alice's secret be $x=3$. Compute $h$. Run the protocol with
         $k=5$ and challenge $c=4$, and verify Bob's check.
-  \item Play Eve with $h=13$ (you do not know $x$). Guess the challenge $c=2$, choose $s=1$ and compute a
+  \item Play a cheating prover with $h=13$ (pretend you do not know $x$). Guess the challenge $c=2$, choose $s=1$ and compute a
         commitment $R$ so that you pass if Bob asks $c=2$. Explain why you fail for other challenges.
   \item With $h=8$, an observer sees two transcripts with the same commitment: $(R=9,\,c=4,\,s=6)$ and
         $(R=9,\,c=7,\,s=4)$. Recover $x$.
-  \item The Ali Baba cave uses a challenge of one bit. Here the challenge is a number in $\Zq$.
-        If $q\approx 2^{256}$, how many cave-style repetitions would give the same security as one run of this protocol?
-  \item (Think) Why can Bob not use the recorded transcript to prove to a third person that Alice knows $x$?
+  \item The cave uses a challenge of one bit. Here the challenge is a number in $\Zq$.
+        If $q\approx 2^{256}$, how many cave-style rounds would give the same security as one run of this protocol?
+  \item (Think) Why can Bob not use a recorded transcript to prove to a third person that Alice knows $x$?
   \item With $x=3$, $h=8$, $k=5$, $R=9$: a signature on $m$ is $(9,6)$ and $H(9,m)\bmod 11=4$. Verify it.
         Then check it again assuming the hash of a different message $m'$ gives $7$.
   \item Why must the message $m$ be included in the hash? What attack becomes possible if the challenge is $H(R)$ only?
+  \item Suppose the challenge is computed as $c=H(m)$, without $R$. Let $h=13$ and suppose $H(m)\bmod 11=2$.
+        Forge a signature on $m$ without using $x$. (Hint: reuse Exercise~2.)
   \item A signer uses the same $k$ in two signatures $(R,s)$ and $(R,s')$ with challenges $c\neq c'$.
         What can an observer compute?
   \item In the Schnorr protocol, which value is Alice's long-term secret and which is a one-time mask?
         Why is $k$ not the secret Alice is proving she knows?
-  \item Alice's RSA key is $(n,e)=(77,7)$, $d=43$. Mallory intercepted the ciphertext $C=31$ addressed to Alice.
+  \item Alice's RSA key is $(n,e)=(77,7)$, $d=43$. A cheating Bob intercepted the ciphertext $C=31$ addressed to Alice.
         Show how he can use the ``decrypt my challenge'' proof to read it.
   \item Explain in two sentences why the Schnorr response $s=k+cx$ cannot be abused in the same way.
 \end{enumerate}
@@ -728,21 +1086,30 @@ Signature version & Replace Bob's challenge by $c=H(R,m)$; a forger must brute-f
 \clearpage
 \subsection*{Answers to exercises}
 \begin{enumerate}[itemsep=2pt]
-  \item $h=2^3=8$. $R=2^5=9$. $s=5+4\cdot 3=17\equiv 6$. Check: $g^6=18$; $Rh^4=9\cdot 8^4$, $8^2\equiv 18$, $8^4\equiv 18^2=324\equiv 2$, so $9\cdot 2=18$. \checkmark
-  \item $R=g^{s}h^{-c}=2\cdot (13^2)^{-1}=2\cdot 8^{-1}=2\cdot 3=6$ (since $8\cdot 3=24\equiv 1$). Check: $g^1=2$, $Rh^2=6\cdot 8=48\equiv 2$. \checkmark
-        For another $c'$ she would need $s'$ with $g^{s'}=Rh^{c'}$, i.e.\ $s'=\log_g R+c'x$, which requires $x$.
-  \item $x=\dfrac{6-4}{4-7}=\dfrac{2}{-3}\equiv 2\cdot(-4)=-8\equiv 3 \pmod{11}$. (Check: $2^3=8=h$.)
-  \item About $256$ repetitions (each cave round catches a cheater with probability $1/2$).
-  \item Because Bob could have fabricated an identical transcript on his own (simulator).
-  \item $c=4$: $g^6=18$ and $Rh^4=18$ (from Exercise~1). \checkmark\; With $c'=7$: $8^7=8^4\cdot 8^3\equiv 2\cdot 6=12$, so $Rh^7=9\cdot 12=108\equiv 16\neq 18$. Rejected.
-  \item Without $m$ the signature would be valid for \emph{every} message: Eve could reuse one valid $(R,s)$ for any $m$ (the signature would not be tied to a message).
-  \item $x=(s-s')/(c-c') \bmod q$: the secret key.
-  \item $x$ is the long-term secret; $k$ is a fresh one-time mask used in one run. Alice proves she knows $x$
-        (the private key matching $h$); $k$ is just random and different each time, so knowing it would prove nothing about her identity.
-  \item Mallory sends $C=31$ as his ``challenge''. Alice returns $31^{43}\bmod 77=3$, which is the hidden message
-        (check: $3^7=2187\equiv 31 \pmod{77}$).
-  \item $s$ is masked by a fresh $k$ chosen by Alice, so it is a uniformly random number that Alice, not Bob, controls;
-        Bob has no way to make Alice apply $x$ to a value of his choosing.
+  \item $h=2^3=8$. $R=2^5=9$. $s=5+4\cdot 3=17\equiv 6 \pmod{11}$. Check: $g^6=18$; $Rh^4=9\cdot 8^4$, with $8^2\equiv 18$ and $8^4\equiv 18^2=324\equiv 2$, so $Rh^4\equiv 9\cdot 2=18$. \checkmark
+  \item $R=g^{s}h^{-c}=2\cdot (13^2)^{-1}=2\cdot 8^{-1}=2\cdot 3=6$ (since $8\cdot 3=24\equiv 1$). Check: $g^1=2$ and $Rh^2=6\cdot 8=48\equiv 2$. \checkmark
+        For another challenge $c'$ she would need $s'$ with $g^{s'}=Rh^{c'}$, i.e.\ $s'=\log_g R+c'x$, which requires knowing $x$
+        (and $\log_g R$). By special soundness, if she could answer two challenges for this $R$ she could compute $x$.
+  \item $x=\dfrac{6-4}{4-7}=\dfrac{2}{-3}\equiv 2\cdot(-4)=-8\equiv 3 \pmod{11}$, using $3^{-1}\equiv 4$. (Check: $2^3=8=h$.)
+  \item About $256$ rounds: each cave round lets a cheater through with probability $1/2$, and $(1/2)^{256}=2^{-256}\approx 1/q$.
+  \item Because Bob could have produced an identical transcript on his own with the simulator, so the recording is no evidence
+        that Alice took part. Only Bob knows that he chose $c$ \emph{after} receiving $R$.
+  \item $c=4$: $g^6=18$ and $Rh^4=18$ (from Exercise~1). \checkmark\; With $c'=7$: $8^3=8^2\cdot 8\equiv 18\cdot 8=144\equiv 6$,
+        so $8^7=8^4\cdot 8^3\equiv 2\cdot 6=12$, and $Rh^7=9\cdot 12=108\equiv 16\neq 18$. Rejected.
+  \item Without $m$ in the hash, nothing ties the signature to a message: one valid $(R,s)$ with $c=H(R)$ passes
+        verification for \emph{every} message. Anyone who sees one signature can attach it to any message they like.
+  \item The forger knows $c=2$ before choosing $R$, exactly as in Exercise~2: take $s=1$ and $R=g^{1}h^{-2}=6$.
+        Then $(R,s)=(6,1)$ passes, since $g^1=2$ and $Rh^2=6\cdot 8=48\equiv 2$. No knowledge of $x$ was needed.
+        This is why $R$ must be an input of the hash.
+  \item $x=(s-s')/(c-c') \bmod q$: the secret key itself.
+  \item $x$ is the long-term secret; $k$ is a fresh one-time mask used in one run only. Alice proves she knows $x$,
+        the private key matching her public $h$. $k$ is random and different every time, so knowing it says nothing
+        about her identity; its only job is to hide $x$ inside $s$.
+  \item The cheating Bob sends $C=31$ as his ``challenge''. Alice returns $31^{43}\bmod 77=3$, which is the hidden message
+        (check: $3^7=2187=28\cdot 77+31\equiv 31 \pmod{77}$).
+  \item $s$ is masked by a fresh $k$ chosen by Alice, so it is a uniformly random number that Bob could have generated
+        himself and that is useless outside the check $g^s=Rh^c$. Bob only chooses $c$, never the value that $x$ is
+        applied to, so he cannot make Alice decrypt or sign anything for him.
 \end{enumerate}
 
 \end{document}
